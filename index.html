@@ -354,7 +354,7 @@
     footer {
       text-align: center;
       padding: 1.5rem;
-      font-size: 0.8rem;
+      font-size: 0.85rem;
       color: var(--text-muted);
     }
 
@@ -625,7 +625,8 @@
 </main>
 
 <footer>
-  АС ДРС v1.0 • Білоцерківський національний аграрний університет (БНАУ), 2026
+  АС ДРС v1.0 • Білоцерківський національний аграрний університет (БНАУ), 2026<br>
+  <strong>Розробник Анатолій Юрченко</strong>
 </footer>
 
 <script>
@@ -722,7 +723,58 @@
 
     const missing = ['culture', 'variety', 'originator', 'year'].filter(f => colIdx[f] === undefined);
     if (missing.length > 0) {
-      showError(`Не вдалося розпізнати обов'язкові стовпці: ${missing.join(', ')}. Перевірте заголовки першого рядка.`); return; }  const parsed = []; for (let i = 1; i < rows.length; i++) { const r = rows[i]; if (!r \vert{}\vert{} r.every(cell => cell === undefined \vert{}\vert{} cell === null \vert{}\vert{} String(cell).trim() === '')) continue;  const culture = String(r[colIdx.culture] ?? '').trim(); const variety = String(r[colIdx.variety] ?? '').trim(); const originator = String(r[colIdx.originator] ?? '').trim() \vert{}\vert{} 'Не вказано'; const yearNum = parseInt(String(r[colIdx.year] ?? '').match(/\d{4}/)?.[0], 10);  if (!culture \vert{}\vert{} !variety \vert{}\vert{} isNaN(yearNum)) continue;  const countryRaw = colIdx.country !== undefined ? String(r[colIdx.country] ?? '').trim() : ''; const origType = classify(originator, countryRaw); const isForeign = origType === 'foreign'; const country = countryRaw \vert{}\vert{} (isForeign ? 'Інша країна' : 'Україна');  const zoneRaw = colIdx.zone !== undefined ? String(r[colIdx.zone] ?? '').trim() : ''; const zonesCount = zoneRaw ? zoneRaw.split(/[,;/\s]+/).map(s => s.trim()).filter(Boolean).length : 0;  const use = colIdx.use !== undefined ? String(r[colIdx.use] ?? '').trim() : ''; const height = colIdx.height !== undefined ? parseFloat(String(r[colIdx.height] ?? '').replace(',', '.')) : NaN; const maturity = colIdx.maturity !== undefined ? String(r[colIdx.maturity] ?? '').trim() : ''; const genPot = colIdx.genPot !== undefined ? parseFloat(String(r[colIdx.genPot] ?? '').replace(',', '.')) : NaN;  parsed.push({ culture, variety, originator, origType, isForeign, country, year: yearNum, zoneRaw, zonesCount, use, height: isNaN(height) ? null : height, maturity, genPot: isNaN(genPot) ? null : genPot }); }  if (!parsed.length) { showError('Не знайдено жодного коректного запису після парсингу.'); return; }  DATA = parsed; const maxYear = Math.max(...DATA.map(d => d.year)); CURRENT_YEAR = maxYear \vert{}\vert{} new Date().getFullYear();  $('dropzone').classList.add('hidden'); $('statusBar').style.display = 'flex'; $('statusText').innerHTML = `<strong>${esc(fileName)}</strong> — завантажено <strong>${DATA.length.toLocaleString('uk-UA')}</strong> сортів (актуальний рік CY: ${CURRENT_YEAR})`;
+      showError(`Не вдалося розпізнати обов'язкові стовпці: ${missing.join(', ')}. Перевірте заголовки першого рядка.`);
+      return;
+    }
+
+    const parsed = [];
+    for (let i = 1; i < rows.length; i++) {
+      const r = rows[i];
+      if (!r || r.every(cell => cell === undefined || cell === null || String(cell).trim() === '')) continue;
+
+      const culture = String(r[colIdx.culture] ?? '').trim();
+      const variety = String(r[colIdx.variety] ?? '').trim();
+      const originator = String(r[colIdx.originator] ?? '').trim() || 'Не вказано';
+      const yearNum = parseInt(String(r[colIdx.year] ?? '').match(/\d{4}/)?.[0], 10);
+
+      if (!culture || !variety || isNaN(yearNum)) continue;
+
+      const countryRaw = colIdx.country !== undefined ? String(r[colIdx.country] ?? '').trim() : '';
+      const origType = classify(originator, countryRaw);
+      const isForeign = origType === 'foreign';
+      const country = countryRaw || (isForeign ? 'Інша країна' : 'Україна');
+
+      const zoneRaw = colIdx.zone !== undefined ? String(r[colIdx.zone] ?? '').trim() : '';
+      const zonesCount = zoneRaw
+        ? zoneRaw.split(/[,;/\s]+/).map(s => s.trim()).filter(Boolean).length
+        : 0;
+
+      const use = colIdx.use !== undefined ? String(r[colIdx.use] ?? '').trim() : '';
+      const height = colIdx.height !== undefined ? parseFloat(String(r[colIdx.height] ?? '').replace(',', '.')) : NaN;
+      const maturity = colIdx.maturity !== undefined ? String(r[colIdx.maturity] ?? '').trim() : '';
+      const genPot = colIdx.genPot !== undefined ? parseFloat(String(r[colIdx.genPot] ?? '').replace(',', '.')) : NaN;
+
+      parsed.push({
+        culture, variety, originator, origType, isForeign, country,
+        year: yearNum, zoneRaw, zonesCount, use,
+        height: isNaN(height) ? null : height,
+        maturity,
+        genPot: isNaN(genPot) ? null : genPot
+      });
+    }
+
+    if (!parsed.length) {
+      showError('Не знайдено жодного коректного запису після парсингу.');
+      return;
+    }
+
+    DATA = parsed;
+    const maxYear = Math.max(...DATA.map(d => d.year));
+    CURRENT_YEAR = maxYear || new Date().getFullYear();
+
+    $('dropzone').classList.add('hidden');
+    $('statusBar').style.display = 'flex';
+    $('statusText').innerHTML = `<strong>${esc(fileName)}</strong> — завантажено <strong>${DATA.length.toLocaleString('uk-UA')}</strong> сортів (актуальний рік CY: ${CURRENT_YEAR})`;
     $('appWorkspace').classList.remove('hidden');
 
     populateSelects();
@@ -841,7 +893,7 @@
 
     $('selectionMetrics').innerHTML = `
       <div class="metric-card"><div class="metric-label">Зарубіжних сортів</div><div class="metric-value" style="color:var(--foreign)">${fTotal}</div><div class="metric-sub">${pct(fTotal, total)}% від реєстру</div></div>
-      <div class="metric-card"><div class="metric-label">У ${CURRENT_YEAR} році (CY)</div><div class="metric-value">${fCy}</div><div class="metric-sub">Темп до ${CURRENT_YEAR - 1}:${growth}%</div></div>
+      <div class="metric-card"><div class="metric-label">У ${CURRENT_YEAR} році (CY)</div><div class="metric-value">${fCy}</div><div class="metric-sub">Темп до ${CURRENT_YEAR - 1}: ${growth}%</div></div>
       <div class="metric-card"><div class="metric-label">За 5 років</div><div class="metric-value">${f5}</div></div>
       <div class="metric-card"><div class="metric-label">За 10 років</div><div class="metric-value">${f10}</div></div>
     `;
@@ -1137,7 +1189,8 @@
 
     const summary = buildSummary();
     const prompt = customQuestion
-      ? `На основі агрегованих даних Державного реєстру сортів рослин України:\n${summary}\n\nДай науково-обґрунтовану відповідь українською мовою на запитання: ${customQuestion}` : `На основі агрегованих даних Державного реєстру сортів рослин України:\n${summary}\n\nСформуй структурований науковий аналітичний звіт українською мовою (не менше 300 слів) за розділами: 1) Загальний огляд; 2) Тенденції реєстрації; 3) Аналіз іноземної селекції; 4) Ключові оригінатори; 5) Висновки та перспективи.`;
+      ? `На основі агрегованих даних Державного реєстру сортів рослин України:\n${summary}\n\nДай науково-обґрунтовану відповідь українською мовою на запитання: ${customQuestion}`
+      : `На основі агрегованих даних Державного реєстру сортів рослин України:\n${summary}\n\nСформуй структурований науковий аналітичний звіт українською мовою (не менше 300 слів) за розділами: 1) Загальний огляд; 2) Тенденції реєстрації; 3) Аналіз іноземної селекції; 4) Ключові оригінатори; 5) Висновки та перспективи.`;
 
     out.textContent = 'Генерування аналітичного висновку... Зачекайте 5–30 секунд.';
 
@@ -1159,7 +1212,7 @@
 
       if (!res.ok) {
         const errText = await res.text();
-        throw new Error(`HTTP ${res.status}:${errText}`);
+        throw new Error(`HTTP ${res.status}: ${errText}`);
       }
 
       const json = await res.json();
@@ -1172,7 +1225,69 @@
   // Навігація по вкладках
   function activateTab(tabName) {
     document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabName));
-    document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === `tab-${tabName}`));  if (tabName === 'overview') refreshOverview(); else if (tabName === 'cultures') renderCultures(); else if (tabName === 'selection') renderSelection(); else if (tabName === 'originators') renderOriginators(); else if (tabName === 'years') renderYears(); else if (tabName === 'zones') renderZones(); else if (tabName === 'traits') renderTraits(); }  // Читання файлу (ТЗ п. 7.2) function handleFile(file) { if (!file) return; if (file.size > 50 * 1024 * 1024) { showError('Розмір файлу перевищує допустимий ліміт 50 МБ.'); return; }  const reader = new FileReader(); reader.onload = e => { try { const wb = XLSX.read(e.target.result, { type: 'binary' }); const firstSheet = wb.Sheets[wb.SheetNames[0]]; const rows = XLSX.utils.sheet_to_json(firstSheet, { header: 1, defval: '' }); processData(rows, file.name); } catch (err) { showError('Помилка читання файлу: ' + err.message); } }; reader.readAsBinaryString(file); }  // Генератор демо-даних для швидкого тестування на GitHub Pages function loadDemoData() { const cultures = ['Пшениця озима', 'Кукурудза', 'Соняшник', 'Соя', 'Ячмінь ярий', 'Ріпак озимий']; const origs = [ ['Інститут фізіології рослин і генетики НААН', 'Україна'], ['Миронівський інститут пшениці ім. В.М. Ремесла', 'Україна'], ['Білоцерківська ДСДС', 'Україна'], ['ТОВ «Агро-Насіння»', 'Україна'], ['ПП «Сорт-Сервіс»', 'Україна'], ['Limagrain Europe', 'Франція'], ['KWS Saat SE', 'Німеччина'], ['Syngenta Crop Protection', 'Швейцарія'], ['Corteva Agriscience', 'США'], ['RAGT Semences', 'Франція'] ]; const zones = ['Степ', 'Лісостеп', 'Полісся', 'Степ, Лісостеп', 'Степ, Лісостеп, Полісся', 'Степ, Лісостеп, Полісся, Передкарпаття']; const uses = ['Зерновий', 'Олійний', 'Кормовий', 'Універсальний', 'Продовольчий']; const mats = ['Ранньостиглий', 'Середньоранній', 'Середньостиглий', 'Середньопізній'];  const rows = [['Культура', 'Назва сорту', 'Оригінатор', 'Рік реєстрації', 'Країна', 'Зона вирощування', 'Напрям використання', 'Висота рослин', 'Скоростиглість', 'Генетичний потенціал']]; for (let i = 1; i <= 450; i++) { const c = cultures[i \% cultures.length]; const [o, cntr] = origs[Math.floor(Math.random() * origs.length)]; const yr = 2017 + Math.floor(Math.random() * 10); const z = zones[Math.floor(Math.random() * zones.length)]; const u = uses[Math.floor(Math.random() * uses.length)]; const h = 75 + Math.floor(Math.random() * 140); const m = mats[Math.floor(Math.random() * mats.length)]; const gp = +(4.5 + (yr - 2017) * 0.25 + Math.random() * 3).toFixed(1); rows.push([c, `Сорт-${i}`, o, yr, cntr, z, u, h, m, gp]);
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === `tab-${tabName}`));
+
+    if (tabName === 'overview') refreshOverview();
+    else if (tabName === 'cultures') renderCultures();
+    else if (tabName === 'selection') renderSelection();
+    else if (tabName === 'originators') renderOriginators();
+    else if (tabName === 'years') renderYears();
+    else if (tabName === 'zones') renderZones();
+    else if (tabName === 'traits') renderTraits();
+  }
+
+  // Читання файлу (ТЗ п. 7.2)
+  function handleFile(file) {
+    if (!file) return;
+    if (file.size > 50 * 1024 * 1024) {
+      showError('Розмір файлу перевищує допустимий ліміт 50 МБ.');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = e => {
+      try {
+        const wb = XLSX.read(e.target.result, { type: 'binary' });
+        const firstSheet = wb.Sheets[wb.SheetNames[0]];
+        const rows = XLSX.utils.sheet_to_json(firstSheet, { header: 1, defval: '' });
+        processData(rows, file.name);
+      } catch (err) {
+        showError('Помилка читання файлу: ' + err.message);
+      }
+    };
+    reader.readAsBinaryString(file);
+  }
+
+  // Генератор демо-даних для швидкого тестування на GitHub Pages
+  function loadDemoData() {
+    const cultures = ['Пшениця озима', 'Кукурудза', 'Соняшник', 'Соя', 'Ячмінь ярий', 'Ріпак озимий'];
+    const origs = [
+      ['Інститут фізіології рослин і генетики НААН', 'Україна'],
+      ['Миронівський інститут пшениці ім. В.М. Ремесла', 'Україна'],
+      ['Білоцерківська ДСДС', 'Україна'],
+      ['ТОВ «Агро-Насіння»', 'Україна'],
+      ['ПП «Сорт-Сервіс»', 'Україна'],
+      ['Limagrain Europe', 'Франція'],
+      ['KWS Saat SE', 'Німеччина'],
+      ['Syngenta Crop Protection', 'Швейцарія'],
+      ['Corteva Agriscience', 'США'],
+      ['RAGT Semences', 'Франція']
+    ];
+    const zones = ['Степ', 'Лісостеп', 'Полісся', 'Степ, Лісостеп', 'Степ, Лісостеп, Полісся', 'Степ, Лісостеп, Полісся, Передкарпаття'];
+    const uses = ['Зерновий', 'Олійний', 'Кормовий', 'Універсальний', 'Продовольчий'];
+    const mats = ['Ранньостиглий', 'Середньоранній', 'Середньостиглий', 'Середньопізній'];
+
+    const rows = [['Культура', 'Назва сорту', 'Оригінатор', 'Рік реєстрації', 'Країна', 'Зона вирощування', 'Напрям використання', 'Висота рослин', 'Скоростиглість', 'Генетичний потенціал']];
+    for (let i = 1; i <= 450; i++) {
+      const c = cultures[i % cultures.length];
+      const [o, cntr] = origs[Math.floor(Math.random() * origs.length)];
+      const yr = 2017 + Math.floor(Math.random() * 10);
+      const z = zones[Math.floor(Math.random() * zones.length)];
+      const u = uses[Math.floor(Math.random() * uses.length)];
+      const h = 75 + Math.floor(Math.random() * 140);
+      const m = mats[Math.floor(Math.random() * mats.length)];
+      const gp = +(4.5 + (yr - 2017) * 0.25 + Math.random() * 3).toFixed(1);
+      rows.push([c, `Сорт-${i}`, o, yr, cntr, z, u, h, m, gp]);
     }
     processData(rows, 'demo_registry_2026.xlsx');
   }
@@ -1214,8 +1329,5 @@
   $('btnAskAi').addEventListener('click', () => runAI($('aiCustomPrompt').value.trim()));
 })();
 </script>
-<footer style="text-align: center; padding: 20px; font-size: 14px; opacity: 0.7;">
-  Розробник: Анатолій Юрченко
-</footer>
 </body>
 </html>
