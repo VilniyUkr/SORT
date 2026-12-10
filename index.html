@@ -1038,6 +1038,7 @@
 
   // Словник заголовків (розширений під офіційну структуру УІЕСР / sops.gov.ua)
   const HEADER_MAP = {
+    appId: ['номер заявки', 'заявка', 'реєстраційний номер', 'код сорту', 'id'],
     culture: ['культура', 'культури', 'ботанічний таксон', 'таксон', 'рід', 'crop', 'plant', 'вид'],
     variety: ['назва сорту', 'сорт', 'variety', 'name', 'найменування сорту'],
     originator: ['оригінатор', 'володілець', 'патентовласник', 'заявник', 'originator', 'breeder'],
@@ -1152,34 +1153,64 @@
       if (/\bлісостеп[уі]?\b/i.test(txt)) zones.add('Л');
       if (/\bполісс[яі]\b/i.test(txt)) zones.add('П');
       if (/усі\s*зони|всі\s*зони|україна/i.test(txt)) {
-        zones.add('С'); zones.add('Л'); zones.add('П');
+        zones.add('С');
+        zones.add('Л');
+        zones.add('П');
       }
-      const compactMatches = txt.match(/(?:^|[\s,;(:\-])([СЛП]{1,3})(?:$|[\s,;):\-])/g);
-      if (compactMatches) {
-        compactMatches.forEach(m => {
-          const letters = m.replace(/[^СЛП]/g, '');
-          if (!strictLetters || letters.length >= 2 || /^[СЛП]$/.test(txt.trim())) {
-            for (const ch of letters) zones.add(ch);
-          }
+
+      if (!strictLetters) {
+        const compact = txt.toUpperCase().replace(/[^А-ЯІЇЄ]/g, '');
+        if (/^[СЛП]{1,3}$/.test(compact)) {
+          for (const ch of compact) zones.add(ch);
+        }
+        const tokens = txt.toUpperCase().split(/[,;/\-\s()]+/).filter(Boolean);
+        tokens.forEach(t => {
+          if (t === 'С' || t === 'C') zones.add('С');
+          if (t === 'Л' || t === 'L') zones.add('Л');
+          if (t === 'П' || t === 'P') zones.add('П');
         });
       }
     };
 
-    if (src) {
-      extractFromStr(src, false);
-      if (zones.size === 0) {
-        const parts = src.split(/[,;/]+/).map(s => s.trim()).filter(Boolean);
-        return { zoneRaw: parts.join(', '), zonesCount: parts.length };
-      }
-    } else if (fallbackText) {
-      extractFromStr(fallbackText, true);
-    }
+    if (src) extractFromStr(src, false);
+    if (!zones.size && fallbackText) extractFromStr(fallbackText, true);
 
     const ordered = ['С', 'Л', 'П'].filter(z => zones.has(z));
     return {
-      zoneRaw: ordered.join(', '),
+      zoneRaw: ordered.length ? ordered.join(', ') : src,
       zonesCount: ordered.length
     };
+  }
+
+  // Витяг висоти рослин (см) з окремої колонки або текстового опису
+  function parseHeightValue(rawHeight, fallbackText) {
+    const parseNum = str => {
+      if (!str) return NaN;
+      const range = str.match(/(\d{2,3}(?:[.,]\d+)?)\s*[-–—]\s*(\d{2,3}(?:[.,]\d+)?)/);
+      if (range) {
+        const a = parseFloat(range[1].replace(',', '.'));
+        const b = parseFloat(range[2].replace(',', '.'));
+        if (!isNaN(a) && !isNaN(b) && a >= 15 && b <= 450) return Math.round((a + b) / 2);
+      }
+      const single = str.match(/(\d{2,3}(?:[.,]\d+)?)/);
+      if (single) {
+        const v = parseFloat(single[1].replace(',', '.'));
+        if (!isNaN(v) && v >= 15 && v <= 450) return v;
+      }
+      return NaN;
+    };
+
+    const direct = parseNum(String(rawHeight || '').trim());
+    if (!isNaN(direct)) return direct;
+
+    if (fallbackText) {
+      const m = fallbackText.match(/висот[аи]\s*(?:рослин|стебла)?\s*[:\-–]?\s*(\d{2,3}(?:[.,]\d+)?(?:\s*[-–—]\s*\d{2,3}(?:[.,]\d+)?)?)/i);
+      if (m) {
+        const fromDesc = parseNum(m[1]);
+        if (!isNaN(fromDesc)) return fromDesc;
+      }
+    }
+    return null;
   }
 
   // Нормалізація групи стиглості (включно з ФАО для кукурудзи)
@@ -1187,77 +1218,128 @@
     const combined = `${rawMat || ''} ${fallbackText || ''}`.trim();
     if (!combined) return '';
 
-    const mWord = combined.match(/\b(ультраранн[іійае]|ранньостигл[іійае]|ранн[іійяє]|середньоранн[іійае]|середньостигл[іійае]|середньопізн[іійае]|пізньостигл[іійае]|пізн[іійяє]|середн[іійяє])\b/i);
-    if (mWord) {
-      const w = mWord[1].toLowerCase();
-      if (w.startsWith('ультраран')) return 'Ультраранній';
-      if (w.startsWith('середньоран')) return 'Середньоранній';
-      if (w.startsWith('середньопіз')) return 'Середньопізній';
-      if (w.startsWith('середньост') || w.startsWith('середн')) return 'Середньостиглий';
-      if (w.startsWith('ранн')) return 'Ранньостиглий';
-      if (w.startsWith('пізн')) return 'Пізньостиглий';
-    }
-
-    const faoMatch = combined.match(/\b(?:ФАО|FAO)\s*[:\-–]?\s*(\d{3})\b/i);
+    const faoMatch = combined.match(/фао\s*[-–:]?\s*(\d{3})/i);
     if (faoMatch) {
       const fao = parseInt(faoMatch[1], 10);
-      if (fao < 200) return 'Ранньостиглий (ФАО <200)';
-      if (fao < 300) return 'Середньоранній (ФАО 200–299)';
-      if (fao < 400) return 'Середньостиглий (ФАО 300–399)';
-      return 'Середньопізній (ФАО 400+)';
+      if (fao < 200) return `Ранньостиглий (ФАО ${fao})`;
+      if (fao < 300) return `Середньоранній (ФАО ${fao})`;
+      if (fao < 400) return `Середньостиглий (ФАО ${fao})`;
+      if (fao < 500) return `Середньопізній (ФАО ${fao})`;
+      return `Пізньостиглий (ФАО ${fao})`;
     }
 
-    const cleanRaw = String(rawMat || '').trim();
-    return cleanRaw ? cleanRaw.charAt(0).toUpperCase() + cleanRaw.slice(1) : '';
+    if (/ультраранн/i.test(combined)) return 'Ультраранній';
+    if (/ранньостигл|ранній\b/i.test(combined)) return 'Ранньостиглий';
+    if (/середньоранн/i.test(combined)) return 'Середньоранній';
+    if (/середньопізн/i.test(combined)) return 'Середньопізній';
+    if (/середньостигл|середній\b/i.test(combined)) return 'Середньостиглий';
+    if (/пізньостигл|пізній\b/i.test(combined)) return 'Пізньостиглий';
+
+    return String(rawMat || '').trim();
   }
 
-  // Нормалізація висоти рослин (одне число або діапазон "220-240")
-  function parseHeightValue(rawHeight, fallbackText) {
-    const parseNumOrRange = str => {
-      if (!str) return NaN;
-      const rangeM = String(str).match(/(\d{2,3}(?:[.,]\d+)?)\s*[-–]\s*(\d{2,3}(?:[.,]\d+)?)/);
-      if (rangeM) {
-        const a = parseFloat(rangeM[1].replace(',', '.'));
-        const b = parseFloat(rangeM[2].replace(',', '.'));
-        return +((a + b) / 2).toFixed(1);
-      }
-      const singleM = String(str).match(/(\d{2,3}(?:[.,]\d+)?)/);
-      return singleM ? parseFloat(singleM[1].replace(',', '.')) : NaN;
-    };
-
-    let h = parseNumOrRange(rawHeight);
-    if ((isNaN(h) || h < 15 || h > 450) && fallbackText) {
-      const hMatch = fallbackText.match(/висот[аи]\s*(?:рослин|стебла)?\s*[:\-–]?\s*(\d{2,3}(?:[.,]\d+)?(?:\s*[-–]\s*\d{2,3}(?:[.,]\d+)?)?)/i);
-      if (hMatch) h = parseNumOrRange(hMatch[1]);
+  function updateStatusSummary() {
+    const active = getActiveData();
+    if (SELECTED_CULTURE === 'all') {
+      $('statusText').innerHTML = `<strong>${esc(LOADED_FILE_NAME)}</strong> — усього <strong>${DATA.length.toLocaleString('uk-UA')}</strong> сортів (рік CY: ${CURRENT_YEAR})`;
+    } else {
+      $('statusText').innerHTML = `Культура: <strong>${esc(SELECTED_CULTURE)}</strong> — <strong>${active.length.toLocaleString('uk-UA')}</strong> із ${DATA.length.toLocaleString('uk-UA')} сортів (${pct(active.length, DATA.length)}%)`;
     }
-    return (!isNaN(h) && h >= 15 && h <= 450) ? h : null;
   }
 
-  // Парсинг та нормалізація даних
-  function processData(rows, fileName) {
+  // Парсинг та нормалізація даних (з підтримкою реляційного об'єднання аркушів за Номером заявки)
+  function processWorkbookSheets(sheetsData, fileName) {
     showError('');
-    if (!rows || rows.length < 2) {
-      showError('Файл порожній або містить недостатньо рядків для аналізу.');
+    if (!sheetsData || !sheetsData.length) {
+      showError('Файл порожній або не містить аркушів із даними.');
       return;
     }
 
-    const { headerRowIdx, colIdx } = findHeaderRow(rows);
-    const missing = ['culture', 'variety', 'originator', 'year'].filter(f => colIdx[f] === undefined);
-    if (missing.length > 0) {
-      const foundHeaders = (rows[headerRowIdx] || [])
-        .map(h => String(h || '').replace(/\s+/g, ' ').trim())
-        .filter(Boolean)
-        .slice(0, 12);
+    // 1. Знаходимо головний аркуш, який містить обов'язкові колонки сортів
+    let mainSheet = null;
+    const auxSheets = [];
+
+    for (const s of sheetsData) {
+      if (!s.rows || s.rows.length < 2) continue;
+      const detected = findHeaderRow(s.rows);
+      const reqCount = ['culture', 'variety', 'originator', 'year'].filter(f => detected.colIdx[f] !== undefined).length;
+      if (reqCount === 4 && (!mainSheet || s.rows.length > mainSheet.rows.length)) {
+        if (mainSheet) auxSheets.push(mainSheet);
+        mainSheet = { ...s, ...detected };
+      } else {
+        auxSheets.push({ ...s, ...detected });
+      }
+    }
+
+    if (!mainSheet) {
+      const firstValid = sheetsData.find(s => s.rows && s.rows.length > 0);
+      const detected = firstValid ? findHeaderRow(firstValid.rows) : { headerRowIdx: 0, colIdx: {} };
+      const missing = ['culture', 'variety', 'originator', 'year'].filter(f => detected.colIdx[f] === undefined);
+      const foundHeaders = firstValid
+        ? (firstValid.rows[detected.headerRowIdx] || []).map(h => String(h || '').replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, 12)
+        : [];
       showError(
-        `Не вдалося розпізнати обов'язкові стовпці: ${missing.join(', ')}. ` +
-        (foundHeaders.length ? `Знайдені заголовки (рядок ${headerRowIdx + 1}): «${foundHeaders.join('», «')}».` : 'Перевірте структуру таблиці.')
+        `Не вдалося знайти аркуш із обов'язковими стовпцями (${missing.join(', ')}). ` +
+        (foundHeaders.length ? `Заголовки першого аркуша: «${foundHeaders.join('», «')}».` : 'Перевірте структуру файлу.')
       );
       return;
     }
 
-    DETECTED_HEADERS = (rows[headerRowIdx] || [])
-      .map(h => String(h || '').replace(/\s+/g, ' ').trim())
-      .filter(Boolean);
+    // 2. Індексуємо додаткові аркуші (зони, ознаки, напрями використання, країни тощо) за Номером заявки або Назвою сорту
+    const auxByAppId = new Map();
+    const auxByVariety = new Map();
+    const allHeaderNames = new Set(
+      (mainSheet.rows[mainSheet.headerRowIdx] || []).map(h => String(h || '').replace(/\s+/g, ' ').trim()).filter(Boolean)
+    );
+
+    for (const aux of auxSheets) {
+      const hRow = aux.rows[aux.headerRowIdx] || [];
+      hRow.forEach(h => {
+        const clean = String(h || '').replace(/\s+/g, ' ').trim();
+        if (clean) allHeaderNames.add(`${aux.name}: ${clean}`);
+      });
+
+      const aIdx = aux.colIdx;
+      if (aIdx.appId === undefined && aIdx.variety === undefined) continue;
+
+      for (let r = aux.headerRowIdx + 1; r < aux.rows.length; r++) {
+        const row = aux.rows[r];
+        if (!row) continue;
+        const appKey = aIdx.appId !== undefined ? String(row[aIdx.appId] ?? '').trim().toLowerCase() : '';
+        const varKey = aIdx.variety !== undefined ? String(row[aIdx.variety] ?? '').trim().toLowerCase() : '';
+        if (!appKey && !varKey) continue;
+
+        const rowText = row.map((c, idx) => (idx === aIdx.appId || idx === aIdx.variety) ? '' : String(c ?? '').trim()).filter(Boolean).join(' ; ');
+        const patch = {
+          zone: aIdx.zone !== undefined ? String(row[aIdx.zone] ?? '').trim() : '',
+          use: aIdx.use !== undefined ? String(row[aIdx.use] ?? '').trim() : '',
+          height: aIdx.height !== undefined ? String(row[aIdx.height] ?? '').trim() : '',
+          maturity: aIdx.maturity !== undefined ? String(row[aIdx.maturity] ?? '').trim() : '',
+          genPot: aIdx.genPot !== undefined ? String(row[aIdx.genPot] ?? '').trim() : '',
+          country: aIdx.country !== undefined ? String(row[aIdx.country] ?? '').trim() : '',
+          text: rowText
+        };
+
+        const mergePatch = (map, key) => {
+          if (!key) return;
+          const prev = map.get(key) || { zones: [], uses: [], heights: [], maturities: [], genPots: [], countries: [], texts: [] };
+          if (patch.zone) prev.zones.push(patch.zone);
+          if (patch.use) prev.uses.push(patch.use);
+          if (patch.height) prev.heights.push(patch.height);
+          if (patch.maturity) prev.maturities.push(patch.maturity);
+          if (patch.genPot) prev.genPots.push(patch.genPot);
+          if (patch.country) prev.countries.push(patch.country);
+          if (patch.text) prev.texts.push(patch.text);
+          map.set(key, prev);
+        };
+
+        mergePatch(auxByAppId, appKey);
+        mergePatch(auxByVariety, varKey);
+      }
+    }
+
+    DETECTED_HEADERS = [...allHeaderNames].slice(0, 24);
+    const { headerRowIdx, colIdx, rows } = mainSheet;
 
     const parsed = [];
     for (let i = headerRowIdx + 1; i < rows.length; i++) {
@@ -1271,32 +1353,45 @@
 
       if (!culture || !variety || isNaN(yearNum)) continue;
 
-      const countryRaw = colIdx.country !== undefined ? String(r[colIdx.country] ?? '').trim() : '';
+      const appId = colIdx.appId !== undefined ? String(r[colIdx.appId] ?? '').trim().toLowerCase() : '';
+      const auxData = (appId && auxByAppId.get(appId)) || auxByVariety.get(variety.toLowerCase()) || null;
+
+      const countryRaw = (colIdx.country !== undefined ? String(r[colIdx.country] ?? '').trim() : '')
+        || (auxData?.countries?.[0] || '');
       const origType = classify(originator, countryRaw);
       const isForeign = origType === 'foreign';
       const country = countryRaw || (isForeign ? 'Інша країна' : 'Україна');
 
-      const descText = r.map((cell, cIdx) => {
-        if (cIdx === colIdx.culture || cIdx === colIdx.variety || cIdx === colIdx.originator || cIdx === colIdx.year) return '';
+      const mainDescText = r.map((cell, cIdx) => {
+        if (cIdx === colIdx.culture || cIdx === colIdx.variety || cIdx === colIdx.originator || cIdx === colIdx.year || cIdx === colIdx.appId) return '';
         return String(cell ?? '').trim();
       }).filter(Boolean).join(' ; ');
+      const descText = [mainDescText, ...(auxData?.texts || [])].filter(Boolean).join(' ; ');
 
-      const zoneRawCol = colIdx.zone !== undefined ? String(r[colIdx.zone] ?? '').trim() : '';
+      const zoneRawCol = [
+        colIdx.zone !== undefined ? String(r[colIdx.zone] ?? '').trim() : '',
+        ...(auxData?.zones || [])
+      ].filter(Boolean).join(', ');
       const { zoneRaw, zonesCount } = parseZonesInfo(zoneRawCol, descText);
 
-      let use = colIdx.use !== undefined ? String(r[colIdx.use] ?? '').trim() : '';
+      let use = (colIdx.use !== undefined ? String(r[colIdx.use] ?? '').trim() : '')
+        || (auxData?.uses?.[0] || '');
       if (!use && descText) {
         const uMatch = descText.match(/\b(зерновий|силосний|універсальний|хлібопекарський|олійний|кормовий|пивоварний|круп'яний|столовий|технічний|кондитерський)\b/i);
         if (uMatch) use = uMatch[1].charAt(0).toUpperCase() + uMatch[1].slice(1).toLowerCase();
       }
 
-      const heightRawCol = colIdx.height !== undefined ? String(r[colIdx.height] ?? '').trim() : '';
+      const heightRawCol = (colIdx.height !== undefined ? String(r[colIdx.height] ?? '').trim() : '')
+        || (auxData?.heights?.[0] || '');
       const height = parseHeightValue(heightRawCol, descText);
 
-      const matRawCol = colIdx.maturity !== undefined ? String(r[colIdx.maturity] ?? '').trim() : '';
+      const matRawCol = (colIdx.maturity !== undefined ? String(r[colIdx.maturity] ?? '').trim() : '')
+        || (auxData?.maturities?.[0] || '');
       const maturity = parseMaturityInfo(matRawCol, descText);
 
-      let genPot = colIdx.genPot !== undefined ? parseFloat(String(r[colIdx.genPot] ?? '').replace(',', '.')) : NaN;
+      const rawGenPot = (colIdx.genPot !== undefined ? String(r[colIdx.genPot] ?? '').trim() : '')
+        || (auxData?.genPots?.[0] || '');
+      let genPot = rawGenPot ? parseFloat(rawGenPot.replace(',', '.')) : NaN;
       if ((isNaN(genPot) || genPot <= 0) && descText) {
         const yMatch = descText.match(/(?:урожайність|врожайність|потенціал)\s*[:\-–]?\s*(\d{1,3}(?:[.,]\d+)?)\s*(?:т\/га|ц\/га)/i);
         if (yMatch) genPot = parseFloat(yMatch[1].replace(',', '.'));
@@ -1332,13 +1427,62 @@
     activateTab('overview');
   }
 
-  function updateStatusSummary() {
-    const active = getActiveData();
-    if (SELECTED_CULTURE === 'all') {
-      $('statusText').innerHTML = `<strong>${esc(LOADED_FILE_NAME)}</strong> — усього <strong>${DATA.length.toLocaleString('uk-UA')}</strong> сортів (рік CY: ${CURRENT_YEAR})`;
-    } else {
-      $('statusText').innerHTML = `Культура: <strong style="color:var(--ua);">${esc(SELECTED_CULTURE)}</strong> — <strong>${active.length.toLocaleString('uk-UA')}</strong> із ${DATA.length.toLocaleString('uk-UA')} сортів (${pct(active.length, DATA.length)}%)`;
+  // Читання файлу (підтримка багатоаркушевих книг Excel з об'єднанням за Номером заявки)
+  function handleFile(file) {
+    if (!file) return;
+    if (file.size > 50 * 1024 * 1024) {
+      showError('Розмір файлу перевищує 50 МБ.');
+      return;
     }
+    const reader = new FileReader();
+    reader.onload = e => {
+      try {
+        const wb = XLSX.read(e.target.result, { type: 'array' });
+        const sheetsData = wb.SheetNames.map(name => ({
+          name,
+          rows: XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: '' })
+        }));
+        processWorkbookSheets(sheetsData, file.name);
+      } catch (err) {
+        showError(`Помилка читання файлу: ${err.message}`);
+      }
+    };
+    reader.readAsArrayBuffer(file);
+  }
+
+  // Демо-набір даних
+  function loadDemoData() {
+    const demoRows = [
+      ['Культура', 'Назва сорту', 'Оригінатор', 'Рік занесення', 'Зона вирощування', 'Напрям використання', 'Висота рослин', 'Скоростиглість', 'Потенціал врожайності', 'Країна'],
+      ['Пшениця озима', 'Подолянка', 'Інститут фізіології рослин і генетики НАН України', 2003, 'С, Л, П', 'Хлібопекарський', 98, 'Середньостиглий', 8.5, 'Україна'],
+      ['Пшениця озима', 'Богдана', 'Інститут фізіології рослин і генетики НАН України', 2016, 'Л, П', 'Хлібопекарський', 94, 'Середньоранній', 9.2, 'Україна'],
+      ['Пшениця озима', 'Скаген', 'KWS Lochow GmbH', 2018, 'Л, П', 'Хлібопекарський', 92, 'Середньопізній', 10.1, 'Німеччина'],
+      ['Пшениця озима', 'Кубус', 'KWS Lochow GmbH', 2019, 'С, Л', 'Хлібопекарський', 89, 'Середньостиглий', 9.8, 'Німеччина'],
+      ['Пшениця озима', 'Мулан', 'Saatzucht Josef Breun GmbH', 2021, 'Л, П', 'Хлібопекарський', 86, 'Середньоранній', 10.4, 'Німеччина'],
+      ['Пшениця озима', 'Магістраль', 'Селекційно-генетичний інститут НААН', 2023, 'С, Л', 'Хлібопекарський', 95, 'Середньостиглий', 9.6, 'Україна'],
+      ['Пшениця озима', 'Альянс', 'ТОВ "Агро-Союз"', 2024, 'С, Л, П', 'Універсальний', 91, 'Середньоранній', 9.9, 'Україна'],
+      ['Пшениця озима', 'РЖТ Реформ', 'RAGT 2n', 2025, 'Л, П', 'Хлібопекарський', 88, 'Середньостиглий', 10.7, 'Франція'],
+      ['Пшениця озима', 'БНАУ Еліта', 'Білоцерківський національний аграрний університет', 2026, 'Л', 'Хлібопекарський', 93, 'Середньоранній', 10.2, 'Україна'],
+      ['Кукурудза звичайна', 'ДН Пивиха', 'ДУ Інститут зернових культур НААН', 2017, 'С, Л, П', 'Зерновий', 235, 'Ранньостиглий', 11.4, 'Україна'],
+      ['Кукурудза звичайна', 'ДКС 3972', 'Monsanto Technology LLC', 2020, 'С, Л', 'Зерновий', 250, 'Середньоранній', 14.2, 'США'],
+      ['Кукурудза звичайна', 'П9241', 'Pioneer Hi-Bred International', 2021, 'С, Л, П', 'Зерновий', 248, 'Середньостиглий', 14.8, 'США'],
+      ['Кукурудза звичайна', 'СИ Фотос', 'Syngenta Crop Protection AG', 2022, 'Л, П', 'Силосний', 265, 'Середньоранній', 13.9, 'Швейцарія'],
+      ['Кукурудза звичайна', 'Мас 24.Ц', 'Maisadour Semences', 2024, 'Л, П', 'Зерновий', 242, 'Ранньостиглий', 13.5, 'Франція'],
+      ['Кукурудза звичайна', 'ДБ Хотин', 'ДУ Інститут зернових культур НААН', 2025, 'С, Л, П', 'Зерновий', 238, 'Середньоранній', 12.8, 'Україна'],
+      ['Соняшник однорічний', 'Ясон', 'Інститут рослинництва ім. В.Я. Юр\'єва НААН', 2015, 'С, Л', 'Олійний', 168, 'Ранньостиглий', 3.8, 'Україна'],
+      ['Соняшник однорічний', 'НК Неома', 'Syngenta Crop Protection AG', 2018, 'С, Л', 'Олійний', 162, 'Середньоранній', 4.5, 'Швейцарія'],
+      ['Соняшник однорічний', 'П64ЛЕ25', 'Pioneer Hi-Bred International', 2020, 'С, Л', 'Олійний', 170, 'Середньостиглий', 4.7, 'США'],
+      ['Соняшник однорічний', 'Суміко', 'Syngenta Crop Protection AG', 2023, 'С, Л', 'Олійний', 158, 'Середньоранній', 4.6, 'Швейцарія'],
+      ['Соняшник однорічний', 'Агролідер Плюс', 'ТОВ "ВНІС"', 2026, 'С, Л', 'Олійний', 165, 'Ранньостиглий', 4.4, 'Україна'],
+      ['Ячмінь ярий', 'Святогор', 'Селекційно-генетичний інститут НААН', 2018, 'С, Л', 'Пивоварний', 78, 'Середньостиглий', 6.8, 'Україна'],
+      ['Ячмінь ярий', 'Себастьян', 'Sejet Plant Breeding', 2019, 'Л, П', 'Пивоварний', 74, 'Середньостиглий', 7.4, 'Данія'],
+      ['Ячмінь ярий', 'КВС Алісія', 'KWS Lochow GmbH', 2024, 'Л, П', 'Пивоварний', 76, 'Середньоранній', 7.9, 'Німеччина'],
+      ['Соя культурна', 'Аполло', 'ТОВ "Соєвий вік"', 2017, 'Л, П', 'Універсальний', 96, 'Ранньостиглий', 3.6, 'Україна'],
+      ['Соя культурна', 'Ментор', 'Euralis Semences', 2022, 'Л, П', 'Універсальний', 92, 'Середньоранній', 4.1, 'Франція'],
+      ['Ріпак озимий', 'Чорний велетень', 'ННЦ "Інститут землеробства НААН"', 2019, 'Л, П', 'Олійний', 154, 'Середньостиглий', 4.3, 'Україна'],
+      ['Ріпак озимий', 'Атора', 'Rapool-Ring GmbH', 2023, 'Л, П', 'Олійний', 148, 'Середньопізній', 5.2, 'Німеччина']
+    ];
+    processWorkbookSheets([{ name: 'Demo', rows: demoRows }], 'demo_registry_2026.xlsx');
   }
 
   function populateSelects() {
@@ -1912,65 +2056,6 @@
       try { ch.resize(); } catch (_) {}
     });
     setTimeout(() => window.print(), 120);
-  }
-
-  // Читання файлу (підтримка багатоаркушевих книг Excel)
-  function handleFile(file) {
-    if (!file) return;
-    if (file.size > 50 * 1024 * 1024) {
-      showError('Розмір файлу перевищує 50 МБ.');
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = e => {
-      try {
-        const wb = XLSX.read(e.target.result, { type: 'array' });
-        let bestRows = [];
-        wb.SheetNames.forEach(name => {
-          const r = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: '' });
-          if (r.length > bestRows.length) bestRows = r;
-        });
-        processData(bestRows, file.name);
-      } catch (err) {
-        showError(`Помилка читання файлу: ${err.message}`);
-      }
-    };
-    reader.readAsArrayBuffer(file);
-  }
-
-  // Демо-набір даних
-  function loadDemoData() {
-    const demoRows = [
-      ['Культура', 'Назва сорту', 'Оригінатор', 'Рік занесення', 'Зона вирощування', 'Напрям використання', 'Висота рослин', 'Скоростиглість', 'Потенціал врожайності', 'Країна'],
-      ['Пшениця озима', 'Подолянка', 'Інститут фізіології рослин і генетики НАН України', 2003, 'С, Л, П', 'Хлібопекарський', 98, 'Середньостиглий', 8.5, 'Україна'],
-      ['Пшениця озима', 'Богдана', 'Інститут фізіології рослин і генетики НАН України', 2016, 'Л, П', 'Хлібопекарський', 94, 'Середньоранній', 9.2, 'Україна'],
-      ['Пшениця озима', 'Скаген', 'KWS Lochow GmbH', 2018, 'Л, П', 'Хлібопекарський', 92, 'Середньопізній', 10.1, 'Німеччина'],
-      ['Пшениця озима', 'Кубус', 'KWS Lochow GmbH', 2019, 'С, Л', 'Хлібопекарський', 89, 'Середньостиглий', 9.8, 'Німеччина'],
-      ['Пшениця озима', 'Мулан', 'Saatzucht Josef Breun GmbH', 2021, 'Л, П', 'Хлібопекарський', 86, 'Середньоранній', 10.4, 'Німеччина'],
-      ['Пшениця озима', 'Магістраль', 'Селекційно-генетичний інститут НААН', 2023, 'С, Л', 'Хлібопекарський', 95, 'Середньостиглий', 9.6, 'Україна'],
-      ['Пшениця озима', 'Альянс', 'ТОВ "Агро-Союз"', 2024, 'С, Л, П', 'Універсальний', 91, 'Середньоранній', 9.9, 'Україна'],
-      ['Пшениця озима', 'РЖТ Реформ', 'RAGT 2n', 2025, 'Л, П', 'Хлібопекарський', 88, 'Середньостиглий', 10.7, 'Франція'],
-      ['Пшениця озима', 'БНАУ Еліта', 'Білоцерківський національний аграрний університет', 2026, 'Л', 'Хлібопекарський', 93, 'Середньоранній', 10.2, 'Україна'],
-      ['Кукурудза звичайна', 'ДН Пивиха', 'ДУ Інститут зернових культур НААН', 2017, 'С, Л, П', 'Зерновий', 235, 'Ранньостиглий', 11.4, 'Україна'],
-      ['Кукурудза звичайна', 'ДКС 3972', 'Monsanto Technology LLC', 2020, 'С, Л', 'Зерновий', 250, 'Середньоранній', 14.2, 'США'],
-      ['Кукурудза звичайна', 'П9241', 'Pioneer Hi-Bred International', 2021, 'С, Л, П', 'Зерновий', 248, 'Середньостиглий', 14.8, 'США'],
-      ['Кукурудза звичайна', 'СИ Фотос', 'Syngenta Crop Protection AG', 2022, 'Л, П', 'Силосний', 265, 'Середньоранній', 13.9, 'Швейцарія'],
-      ['Кукурудза звичайна', 'Мас 24.Ц', 'Maisadour Semences', 2024, 'Л, П', 'Зерновий', 242, 'Ранньостиглий', 13.5, 'Франція'],
-      ['Кукурудза звичайна', 'ДБ Хотин', 'ДУ Інститут зернових культур НААН', 2025, 'С, Л, П', 'Зерновий', 238, 'Середньоранній', 12.8, 'Україна'],
-      ['Соняшник однорічний', 'Ясон', 'Інститут рослинництва ім. В.Я. Юр\'єва НААН', 2015, 'С, Л', 'Олійний', 168, 'Ранньостиглий', 3.8, 'Україна'],
-      ['Соняшник однорічний', 'НК Неома', 'Syngenta Crop Protection AG', 2018, 'С, Л', 'Олійний', 162, 'Середньоранній', 4.5, 'Швейцарія'],
-      ['Соняшник однорічний', 'П64ЛЕ25', 'Pioneer Hi-Bred International', 2020, 'С, Л', 'Олійний', 170, 'Середньостиглий', 4.7, 'США'],
-      ['Соняшник однорічний', 'Суміко', 'Syngenta Crop Protection AG', 2023, 'С, Л', 'Олійний', 158, 'Середньоранній', 4.6, 'Швейцарія'],
-      ['Соняшник однорічний', 'Агролідер Плюс', 'ТОВ "ВНІС"', 2026, 'С, Л', 'Олійний', 165, 'Ранньостиглий', 4.4, 'Україна'],
-      ['Ячмінь ярий', 'Святогор', 'Селекційно-генетичний інститут НААН', 2018, 'С, Л', 'Пивоварний', 78, 'Середньостиглий', 6.8, 'Україна'],
-      ['Ячмінь ярий', 'Себастьян', 'Sejet Plant Breeding', 2019, 'Л, П', 'Пивоварний', 74, 'Середньостиглий', 7.4, 'Данія'],
-      ['Ячмінь ярий', 'КВС Алісія', 'KWS Lochow GmbH', 2024, 'Л, П', 'Пивоварний', 76, 'Середньоранній', 7.9, 'Німеччина'],
-      ['Соя культурна', 'Аполло', 'ТОВ "Соєвий вік"', 2017, 'Л, П', 'Універсальний', 96, 'Ранньостиглий', 3.6, 'Україна'],
-      ['Соя культурна', 'Ментор', 'Euralis Semences', 2022, 'Л, П', 'Універсальний', 92, 'Середньоранній', 4.1, 'Франція'],
-      ['Ріпак озимий', 'Чорний велетень', 'ННЦ "Інститут землеробства НААН"', 2019, 'Л, П', 'Олійний', 154, 'Середньостиглий', 4.3, 'Україна'],
-      ['Ріпак озимий', 'Атора', 'Rapool-Ring GmbH', 2023, 'Л, П', 'Олійний', 148, 'Середньопізній', 5.2, 'Німеччина']
-    ];
-    processData(demoRows, 'demo_registry_2026.xlsx');
   }
 
   // Прив'язка подій інтерфейсу
