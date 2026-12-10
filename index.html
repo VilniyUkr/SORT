@@ -655,19 +655,19 @@
 
     <div id="dropzone" class="dropzone" tabindex="0" aria-label="Завантаження файлу реєстру">
       <i class="ti ti-file-spreadsheet"></i>
-      <strong>Перетягніть файл Державного реєстру (.xlsx, .xls, .csv) сюди</strong>
+      <strong>Перетягніть файл(и) Державного реєстру (.xlsx, .xls, .csv) сюди</strong>
       <p style="font-size:0.85rem; color:var(--text-muted); margin-top:0.35rem; max-width:420px;">
-        Підтримуються файли до 50 МБ (UTF-8 / Windows-1251). Усі обчислення виконуються локально у вашому браузері без передачі даних на сторонні сервери.
+        Підтримуються багатоаркушеві книги Excel (.xlsx) та набори CSV-таблиць реєстру УІЕСР (об'єднання за «Номером заявки» відбувається автоматично).
       </p>
       <div class="dropzone-actions">
         <button type="button" class="btn btn-primary" id="btnPickFile">
-          <i class="ti ti-upload"></i> Обрати файл реєстру
+          <i class="ti ti-upload"></i> Обрати файл(и) реєстру
         </button>
         <button type="button" class="btn" id="btnDemoData">
           <i class="ti ti-database"></i> Завантажити демо-дані
         </button>
       </div>
-      <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" class="hidden">
+      <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" multiple class="hidden">
     </div>
   </section>
 
@@ -1035,14 +1035,14 @@
     accent: '#BA7517',
     palette: ['#1D9E75', '#378ADD', '#BA7517', '#8B5CF6', '#EC4899', '#14B8A6', '#F59E0B', '#64748B']
   };
-
-  // Словник заголовків (розширений під офіційну структуру УІЕСР / sops.gov.ua)
+  // Словник заголовків (розширений під офіційну структуру УІЕСР / sops.gov.ua / data.gov.ua)
   const HEADER_MAP = {
-    appId: ['номер заявки', 'заявка', 'реєстраційний номер', 'код сорту', 'id'],
-    culture: ['культура', 'культури', 'ботанічний таксон', 'таксон', 'рід', 'crop', 'plant', 'вид'],
-    variety: ['назва сорту', 'сорт', 'variety', 'name', 'найменування сорту'],
-    originator: ['оригінатор', 'володілець', 'патентовласник', 'заявник', 'originator', 'breeder'],
-    year: ['рік занесення', 'рік реєстрації', 'рік державної реєстрації', 'дата реєстрації', 'дата державної реєстрації', 'дата занесення', 'year', 'рік'],
+    appId: ['номер заявки', 'заявка', 'реєстраційний номер', 'код сорту', 'id заявки'],
+    culture: ['культура', 'культури', 'ботанічний таксон', 'таксон', 'назва таксону', 'рід', 'crop', 'plant', 'вид'],
+    variety: ['назва сорту', 'сорт', 'variety', 'найменування сорту'],
+    originator: ['оригінатор', 'володілець', 'патентовласник', 'заявник', "ім'я володільця", "ім'я заявника", 'назва заявника', 'назва володільця', 'originator', 'breeder'],
+    author: ["ім'я автора", 'автор'],
+    year: ['рік занесення', 'рік реєстрації', 'рік державної реєстрації', 'дата реєстрації', 'дата державної реєстрації', 'дата занесення', 'дата набуття чинності', 'дата виникнення прав', 'дата рішення', 'дата подання', 'year', 'рік'],
     zone: ['зона вирощування', 'зона поширення', 'рекомендована зона', 'агрокліматична зона', 'зони', 'регіон', 'поширення', 'zone', 'зона'],
     use: ['напрям використання', 'напрямок використання', 'призначення', 'використання', 'use', 'purpose'],
     height: ['висота рослин', 'висота стебла', 'висота', 'height', 'стебло'],
@@ -1111,12 +1111,19 @@
       const currentMap = {};
 
       for (const [field, variants] of Object.entries(HEADER_MAP)) {
-        const idx = normalized.findIndex(h => h && variants.some(v => h.includes(v)));
+        let idx = normalized.findIndex(h => h && variants.some(v => h === v || h.startsWith(v + ' (') || h.startsWith(v + ',')));
+        if (idx === -1) {
+          idx = normalized.findIndex(h => {
+            if (!h) return false;
+            if (field === 'country' && h.includes('(код)')) return false;
+            return variants.some(v => h.includes(v));
+          });
+        }
         if (idx !== -1) currentMap[field] = idx;
       }
 
-      const requiredScore = ['culture', 'variety', 'originator', 'year'].filter(f => currentMap[f] !== undefined).length;
-      const totalScore = requiredScore * 10 + Object.keys(currentMap).length;
+      const coreScore = ['culture', 'variety', 'originator', 'year'].filter(f => currentMap[f] !== undefined).length;
+      const totalScore = coreScore * 10 + Object.keys(currentMap).length;
       if (totalScore > bestScore) {
         bestScore = totalScore;
         bestRowIdx = rIdx;
@@ -1255,37 +1262,48 @@
       return;
     }
 
-    // 1. Знаходимо головний аркуш, який містить обов'язкові колонки сортів
-    let mainSheet = null;
-    const auxSheets = [];
+    const analyzedSheets = sheetsData
+      .filter(s => s.rows && s.rows.length >= 2)
+      .map(s => ({ ...s, ...findHeaderRow(s.rows) }));
 
-    for (const s of sheetsData) {
-      if (!s.rows || s.rows.length < 2) continue;
-      const detected = findHeaderRow(s.rows);
-      const reqCount = ['culture', 'variety', 'originator', 'year'].filter(f => detected.colIdx[f] !== undefined).length;
-      if (reqCount === 4 && (!mainSheet || s.rows.length > mainSheet.rows.length)) {
-        if (mainSheet) auxSheets.push(mainSheet);
-        mainSheet = { ...s, ...detected };
-      } else {
-        auxSheets.push({ ...s, ...detected });
+    if (!analyzedSheets.length) {
+      showError('У завантаженому файлі не знайдено таблиць із даними.');
+      return;
+    }
+
+    // 1. Знаходимо головний аркуш сортів (містить культуру + сорт, або найбільше ключових полів)
+    let mainSheet = null;
+    let bestMainRank = -1;
+
+    for (const s of analyzedSheets) {
+      const c = s.colIdx;
+      const hasCult = c.culture !== undefined;
+      const hasVar = c.variety !== undefined;
+      const hasOrig = c.originator !== undefined;
+      const hasYear = c.year !== undefined;
+      const rank = (hasCult ? 100 : 0) + (hasVar ? 100 : 0) + (hasOrig ? 20 : 0) + (hasYear ? 20 : 0) + Math.min(15, s.rows.length / 1000);
+      if ((hasCult || hasVar) && rank > bestMainRank) {
+        bestMainRank = rank;
+        mainSheet = s;
       }
     }
 
     if (!mainSheet) {
-      const firstValid = sheetsData.find(s => s.rows && s.rows.length > 0);
-      const detected = firstValid ? findHeaderRow(firstValid.rows) : { headerRowIdx: 0, colIdx: {} };
-      const missing = ['culture', 'variety', 'originator', 'year'].filter(f => detected.colIdx[f] === undefined);
-      const foundHeaders = firstValid
-        ? (firstValid.rows[detected.headerRowIdx] || []).map(h => String(h || '').replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, 12)
-        : [];
+      const allFound = analyzedSheets.map(s => {
+        const hdrs = (s.rows[s.headerRowIdx] || []).map(h => String(h || '').replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, 6);
+        return `${s.name}: [${hdrs.join(', ')}]`;
+      }).join(' ; ');
       showError(
-        `Не вдалося знайти аркуш із обов'язковими стовпцями (${missing.join(', ')}). ` +
-        (foundHeaders.length ? `Заголовки першого аркуша: «${foundHeaders.join('», «')}».` : 'Перевірте структуру файлу.')
+        `Не вдалося знайти аркуш із переліком сортів та культур. ` +
+        `Якщо ви завантажили окремий CSV-файл лише з авторами/заявниками, оберіть одночасно всі CSV-файли реєстру або повний .xlsx файл. ` +
+        `Виявлені аркуші: ${allFound}`
       );
       return;
     }
 
-    // 2. Індексуємо додаткові аркуші (зони, ознаки, напрями використання, країни тощо) за Номером заявки або Назвою сорту
+    const auxSheets = analyzedSheets.filter(s => s !== mainSheet);
+
+    // 2. Індексуємо додаткові аркуші (оригінатори, заявники, автори, дати, зони, ознаки) за Номером заявки або Назвою сорту
     const auxByAppId = new Map();
     const auxByVariety = new Map();
     const allHeaderNames = new Set(
@@ -1311,6 +1329,10 @@
 
         const rowText = row.map((c, idx) => (idx === aIdx.appId || idx === aIdx.variety) ? '' : String(c ?? '').trim()).filter(Boolean).join(' ; ');
         const patch = {
+          culture: aIdx.culture !== undefined ? String(row[aIdx.culture] ?? '').trim() : '',
+          originator: aIdx.originator !== undefined ? String(row[aIdx.originator] ?? '').trim() : '',
+          author: aIdx.author !== undefined ? String(row[aIdx.author] ?? '').trim() : '',
+          year: aIdx.year !== undefined ? extractYear(row[aIdx.year]) : NaN,
           zone: aIdx.zone !== undefined ? String(row[aIdx.zone] ?? '').trim() : '',
           use: aIdx.use !== undefined ? String(row[aIdx.use] ?? '').trim() : '',
           height: aIdx.height !== undefined ? String(row[aIdx.height] ?? '').trim() : '',
@@ -1322,7 +1344,14 @@
 
         const mergePatch = (map, key) => {
           if (!key) return;
-          const prev = map.get(key) || { zones: [], uses: [], heights: [], maturities: [], genPots: [], countries: [], texts: [] };
+          const prev = map.get(key) || {
+            cultures: [], originators: [], authors: [], years: [],
+            zones: [], uses: [], heights: [], maturities: [], genPots: [], countries: [], texts: []
+          };
+          if (patch.culture) prev.cultures.push(patch.culture);
+          if (patch.originator) prev.originators.push(patch.originator);
+          if (patch.author) prev.authors.push(patch.author);
+          if (!isNaN(patch.year)) prev.years.push(patch.year);
           if (patch.zone) prev.zones.push(patch.zone);
           if (patch.use) prev.uses.push(patch.use);
           if (patch.height) prev.heights.push(patch.height);
@@ -1346,15 +1375,35 @@
       const r = rows[i];
       if (!r || r.every(cell => cell === undefined || cell === null || String(cell).trim() === '')) continue;
 
-      const culture = String(r[colIdx.culture] ?? '').trim();
-      const variety = String(r[colIdx.variety] ?? '').trim();
-      const originator = String(r[colIdx.originator] ?? '').trim() || 'Не вказано';
-      const yearNum = extractYear(r[colIdx.year]);
+      const appId = colIdx.appId !== undefined ? String(r[colIdx.appId] ?? '').trim().toLowerCase() : '';
+      const varietyRaw = colIdx.variety !== undefined ? String(r[colIdx.variety] ?? '').trim() : '';
+      const auxData = (appId && auxByAppId.get(appId)) || (varietyRaw && auxByVariety.get(varietyRaw.toLowerCase())) || null;
+
+      const culture = (colIdx.culture !== undefined ? String(r[colIdx.culture] ?? '').trim() : '')
+        || (auxData?.cultures?.[0] || '');
+      const variety = varietyRaw;
+
+      const originatorMain = colIdx.originator !== undefined ? String(r[colIdx.originator] ?? '').trim() : '';
+      const originatorAux = auxData?.originators?.length ? [...new Set(auxData.originators)].join('; ') : '';
+      const authorFallback = auxData?.authors?.length ? [...new Set(auxData.authors)].join('; ') : '';
+      const originator = originatorMain || originatorAux || authorFallback || 'Не вказано';
+
+      let yearNum = colIdx.year !== undefined ? extractYear(r[colIdx.year]) : NaN;
+      if (isNaN(yearNum) && auxData?.years?.length) {
+        yearNum = Math.min(...auxData.years);
+      }
+      if (isNaN(yearNum)) {
+        for (let c = 0; c < r.length; c++) {
+          if (c === colIdx.appId || c === colIdx.culture || c === colIdx.variety) continue;
+          const yCand = extractYear(r[c]);
+          if (!isNaN(yCand) && yCand >= 1990 && yCand <= 2035) {
+            yearNum = yCand;
+            break;
+          }
+        }
+      }
 
       if (!culture || !variety || isNaN(yearNum)) continue;
-
-      const appId = colIdx.appId !== undefined ? String(r[colIdx.appId] ?? '').trim().toLowerCase() : '';
-      const auxData = (appId && auxByAppId.get(appId)) || auxByVariety.get(variety.toLowerCase()) || null;
 
       const countryRaw = (colIdx.country !== undefined ? String(r[colIdx.country] ?? '').trim() : '')
         || (auxData?.countries?.[0] || '');
@@ -1984,9 +2033,9 @@
       : `${statsContext}\n\nСформуй структурований науковий аналітичний звіт українською мовою для кафедри генетики, селекції та насінництва БНАУ:
 1. Загальна оцінка стану Державного реєстру та темпів оновлення сортименту.
 2. Співвідношення вітчизняної та зарубіжної селекції, ризики й переваги.
-3. Практичні рекомендації щодо селекційної роботи та насінництва.`;
+3. Рекомендації щодо напрямів селекційної роботи та насінництва.`;
 
-    out.textContent = 'Виконується запит до Claude API... Будь ласка, зачекайте.';
+    out.textContent = 'Формування аналітичного звіту...';
 
     try {
       const response = await fetch(endpoint, {
@@ -1999,7 +2048,7 @@
         },
         body: JSON.stringify({
           model: 'claude-3-5-sonnet-20241022',
-          max_tokens: 1500,
+          max_tokens: 1400,
           messages: [{ role: 'user', content: promptText }]
         })
       });
@@ -2009,11 +2058,44 @@
         throw new Error(`HTTP ${response.status}: ${errText}`);
       }
 
-      const json = await response.json();
-      const reply = json?.content?.[0]?.text || 'Отримано порожню відповідь від API.';
+      const data = await response.json();
+      const reply = data?.content?.map(c => c.text).join('\n') || 'Порожня відповідь від API.';
       out.textContent = reply;
     } catch (err) {
-      out.textContent = `Помилка звернення до AI API: ${err.message}\n\nПідказка: якщо браузер блокує запит через політику CORS, використайте локальний проксі-сервер або перевірте коректність ключа API.`;
+      out.textContent = `Помилка запиту до Claude API: ${err.message}\n\nПідказка: перевірте правильність ключа API або вкажіть URL проксі-сервера.`;
+    }
+  }
+
+  // Читання одного або кількох файлів (підтримка багатоаркушевих Excel та набору реляційних CSV)
+  async function handleFiles(fileList) {
+    const files = Array.from(fileList || []);
+    if (!files.length) return;
+
+    const tooBig = files.find(f => f.size > 50 * 1024 * 1024);
+    if (tooBig) {
+      showError(`Розмір файлу «${tooBig.name}» перевищує 50 МБ.`);
+      return;
+    }
+
+    try {
+      const allSheets = [];
+      for (const file of files) {
+        const buf = await file.arrayBuffer();
+        const wb = XLSX.read(buf, { type: 'array' });
+        wb.SheetNames.forEach(sName => {
+          const label = files.length > 1 ? `${file.name} (${sName})` : sName;
+          allSheets.push({
+            name: label,
+            rows: XLSX.utils.sheet_to_json(wb.Sheets[sName], { header: 1, defval: '' })
+          });
+        });
+      }
+      const displayTitle = files.length === 1
+        ? files[0].name
+        : `${files[0].name} (+ ще ${files.length - 1} ф.)`;
+      processWorkbookSheets(allSheets, displayTitle);
+    } catch (err) {
+      showError(`Помилка читання файлу: ${err.message}`);
     }
   }
 
@@ -2096,13 +2178,13 @@
     });
 
     dropzone.addEventListener('drop', e => {
-      const file = e.dataTransfer?.files?.[0];
-      if (file) handleFile(file);
+      const files = e.dataTransfer?.files;
+      if (files?.length) handleFiles(files);
     });
 
     fileInput.addEventListener('change', e => {
-      const file = e.target.files?.[0];
-      if (file) handleFile(file);
+      const files = e.target.files;
+      if (files?.length) handleFiles(files);
       fileInput.value = '';
     });
 
