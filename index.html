@@ -610,7 +610,6 @@
 
   <!-- Початковий блок: Інструкція + Офіційне посилання + Зона завантаження файлу -->
   <section id="welcomeSection" class="welcome-grid">
-    <!-- Інструкція користувача -->
     <div class="guide-card">
       <div>
         <span class="guide-badge"><i class="ti ti-book"></i> Інструкція користувача</span>
@@ -654,7 +653,6 @@
       </div>
     </div>
 
-    <!-- Зона завантаження файлу -->
     <div id="dropzone" class="dropzone" tabindex="0" aria-label="Завантаження файлу реєстру">
       <i class="ti ti-file-spreadsheet"></i>
       <strong>Перетягніть файл Державного реєстру (.xlsx, .xls, .csv) сюди</strong>
@@ -980,7 +978,7 @@
         const type = ctx.chart.config.type;
         if (type === 'pie' || type === 'doughnut') return '#ffffff';
         if (type === 'bar' && ctx.chart.options?.scales?.y?.stacked) return '#ffffff';
-        return document.documentElement.matches(':root') && window.matchMedia('(prefers-color-scheme: dark)').matches
+        return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
           ? '#F1F5F9'
           : '#1F2937';
       },
@@ -1008,6 +1006,7 @@
   let YEARS_WINDOW = 10;
   let ACTIVE_TAB = 'overview';
   let LOADED_FILE_NAME = '';
+  let DETECTED_HEADERS = [];
   const CHARTS = {};
 
   const getActiveData = () => SELECTED_CULTURE === 'all'
@@ -1043,16 +1042,15 @@
     variety: ['назва сорту', 'сорт', 'variety', 'name', 'найменування сорту'],
     originator: ['оригінатор', 'володілець', 'патентовласник', 'заявник', 'originator', 'breeder'],
     year: ['рік занесення', 'рік реєстрації', 'рік державної реєстрації', 'дата реєстрації', 'дата державної реєстрації', 'дата занесення', 'year', 'рік'],
-    zone: ['зона вирощування', 'зона поширення', 'зони', 'регіон', 'zone', 'зона'],
-    use: ['напрям використання', 'призначення', 'використання', 'use', 'purpose'],
-    height: ['висота', 'висота рослин', 'height', 'стебло'],
-    maturity: ['скоростиглість', 'дозрівання', 'стиглість', 'maturity', 'вегетаційний'],
+    zone: ['зона вирощування', 'зона поширення', 'рекомендована зона', 'агрокліматична зона', 'зони', 'регіон', 'поширення', 'zone', 'зона'],
+    use: ['напрям використання', 'напрямок використання', 'призначення', 'використання', 'use', 'purpose'],
+    height: ['висота рослин', 'висота стебла', 'висота', 'height', 'стебло'],
+    maturity: ['скоростиглість', 'група стиглості', 'стиглість', 'дозрівання', 'фао', 'fao', 'maturity', 'вегетаційний'],
     genPot: ['потенціал врожайності', 'урожайність', 'врожайність', 'yield', 'генетичний потенціал'],
     country: ['країна', 'держава', 'country', 'походження', 'іноземний'],
     desc: ['характеристика', 'ознаки', 'опис', 'примітк', 'особливост']
   };
 
-  // Словникові маркери класифікації оригінаторів
   const UA_STATE_MARKERS = ['інст', 'академі', 'університ', 'нпц', 'дсдс', 'селекційн', 'станці', 'центр', 'держ', 'нац', 'наук'];
   const UA_COMM_MARKERS = ['тов', 'пп', 'фоп', 'пат', 'ат', 'агро', 'сід', 'сорт', 'насін', 'ltd', 'inc', 'gmbh'];
 
@@ -1079,22 +1077,6 @@
     Object.keys(CHARTS).forEach(destroyChart);
   }
 
-  // Витяг року зі значення (4-значний рік, текстова дата або серійна дата Excel)
-  function extractYear(val) {
-    if (val === null || val === undefined || val === '') return NaN;
-    if (val instanceof Date && !isNaN(val)) return val.getFullYear();
-    const str = String(val).trim();
-    const match4 = str.match(/\b(19\d{2}|20\d{2})\b/);
-    if (match4) return parseInt(match4[1], 10);
-    const num = Number(str.replace(',', '.'));
-    if (!isNaN(num) && num >= 1950 && num <= 2050) return Math.round(num);
-    if (!isNaN(num) && num > 25000 && num < 75000) {
-      const d = new Date(Math.round((num - 25569) * 86400 * 1000));
-      if (!isNaN(d)) return d.getUTCFullYear();
-    }
-    return NaN;
-  }
-
   // Класифікатор типу оригінатора
   function classify(originatorName, countryRaw) {
     const name = String(originatorName || '').toLowerCase();
@@ -1114,6 +1096,143 @@
     return hasLatin ? 'foreign' : 'ua_comm';
   }
 
+  // Автоматичний пошук рядка заголовків серед перших 15 рядків таблиці
+  function findHeaderRow(rows) {
+    let bestRowIdx = 0;
+    let bestColIdx = {};
+    let bestScore = -1;
+
+    const maxScan = Math.min(rows.length, 15);
+    for (let rIdx = 0; rIdx < maxScan; rIdx++) {
+      const row = rows[rIdx];
+      if (!Array.isArray(row)) continue;
+      const normalized = row.map(h => String(h || '').replace(/\s+/g, ' ').trim().toLowerCase());
+      const currentMap = {};
+
+      for (const [field, variants] of Object.entries(HEADER_MAP)) {
+        const idx = normalized.findIndex(h => h && variants.some(v => h.includes(v)));
+        if (idx !== -1) currentMap[field] = idx;
+      }
+
+      const requiredScore = ['culture', 'variety', 'originator', 'year'].filter(f => currentMap[f] !== undefined).length;
+      const totalScore = requiredScore * 10 + Object.keys(currentMap).length;
+      if (totalScore > bestScore) {
+        bestScore = totalScore;
+        bestRowIdx = rIdx;
+        bestColIdx = currentMap;
+      }
+    }
+    return { headerRowIdx: bestRowIdx, colIdx: bestColIdx };
+  }
+
+  // Витяг року зі значення (4-значний рік, текстова дата або серійна дата Excel)
+  function extractYear(val) {
+    if (val === null || val === undefined || val === '') return NaN;
+    if (val instanceof Date && !isNaN(val)) return val.getFullYear();
+    const str = String(val).trim();
+    const match4 = str.match(/\b(19\d{2}|20\d{2})\b/);
+    if (match4) return parseInt(match4[1], 10);
+    const num = Number(str.replace(',', '.'));
+    if (!isNaN(num) && num >= 1950 && num <= 2050) return Math.round(num);
+    if (!isNaN(num) && num > 25000 && num < 75000) {
+      const d = new Date(Math.round((num - 25569) * 86400 * 1000));
+      if (!isNaN(d)) return d.getUTCFullYear();
+    }
+    return NaN;
+  }
+
+  // Нормалізація зон вирощування (С — Степ, Л — Лісостеп, П — Полісся)
+  function parseZonesInfo(rawZone, fallbackText) {
+    const src = String(rawZone || '').trim();
+    const zones = new Set();
+
+    const extractFromStr = (txt, strictLetters) => {
+      if (!txt) return;
+      if (/\bстеп[уі]?\b/i.test(txt)) zones.add('С');
+      if (/\bлісостеп[уі]?\b/i.test(txt)) zones.add('Л');
+      if (/\bполісс[яі]\b/i.test(txt)) zones.add('П');
+      if (/усі\s*зони|всі\s*зони|україна/i.test(txt)) {
+        zones.add('С'); zones.add('Л'); zones.add('П');
+      }
+      const compactMatches = txt.match(/(?:^|[\s,;(:\-])([СЛП]{1,3})(?:$|[\s,;):\-])/g);
+      if (compactMatches) {
+        compactMatches.forEach(m => {
+          const letters = m.replace(/[^СЛП]/g, '');
+          if (!strictLetters || letters.length >= 2 || /^[СЛП]$/.test(txt.trim())) {
+            for (const ch of letters) zones.add(ch);
+          }
+        });
+      }
+    };
+
+    if (src) {
+      extractFromStr(src, false);
+      if (zones.size === 0) {
+        const parts = src.split(/[,;/]+/).map(s => s.trim()).filter(Boolean);
+        return { zoneRaw: parts.join(', '), zonesCount: parts.length };
+      }
+    } else if (fallbackText) {
+      extractFromStr(fallbackText, true);
+    }
+
+    const ordered = ['С', 'Л', 'П'].filter(z => zones.has(z));
+    return {
+      zoneRaw: ordered.join(', '),
+      zonesCount: ordered.length
+    };
+  }
+
+  // Нормалізація групи стиглості (включно з ФАО для кукурудзи)
+  function parseMaturityInfo(rawMat, fallbackText) {
+    const combined = `${rawMat || ''} ${fallbackText || ''}`.trim();
+    if (!combined) return '';
+
+    const mWord = combined.match(/\b(ультраранн[іійае]|ранньостигл[іійае]|ранн[іійяє]|середньоранн[іійае]|середньостигл[іійае]|середньопізн[іійае]|пізньостигл[іійае]|пізн[іійяє]|середн[іійяє])\b/i);
+    if (mWord) {
+      const w = mWord[1].toLowerCase();
+      if (w.startsWith('ультраран')) return 'Ультраранній';
+      if (w.startsWith('середньоран')) return 'Середньоранній';
+      if (w.startsWith('середньопіз')) return 'Середньопізній';
+      if (w.startsWith('середньост') || w.startsWith('середн')) return 'Середньостиглий';
+      if (w.startsWith('ранн')) return 'Ранньостиглий';
+      if (w.startsWith('пізн')) return 'Пізньостиглий';
+    }
+
+    const faoMatch = combined.match(/\b(?:ФАО|FAO)\s*[:\-–]?\s*(\d{3})\b/i);
+    if (faoMatch) {
+      const fao = parseInt(faoMatch[1], 10);
+      if (fao < 200) return 'Ранньостиглий (ФАО <200)';
+      if (fao < 300) return 'Середньоранній (ФАО 200–299)';
+      if (fao < 400) return 'Середньостиглий (ФАО 300–399)';
+      return 'Середньопізній (ФАО 400+)';
+    }
+
+    const cleanRaw = String(rawMat || '').trim();
+    return cleanRaw ? cleanRaw.charAt(0).toUpperCase() + cleanRaw.slice(1) : '';
+  }
+
+  // Нормалізація висоти рослин (одне число або діапазон "220-240")
+  function parseHeightValue(rawHeight, fallbackText) {
+    const parseNumOrRange = str => {
+      if (!str) return NaN;
+      const rangeM = String(str).match(/(\d{2,3}(?:[.,]\d+)?)\s*[-–]\s*(\d{2,3}(?:[.,]\d+)?)/);
+      if (rangeM) {
+        const a = parseFloat(rangeM[1].replace(',', '.'));
+        const b = parseFloat(rangeM[2].replace(',', '.'));
+        return +((a + b) / 2).toFixed(1);
+      }
+      const singleM = String(str).match(/(\d{2,3}(?:[.,]\d+)?)/);
+      return singleM ? parseFloat(singleM[1].replace(',', '.')) : NaN;
+    };
+
+    let h = parseNumOrRange(rawHeight);
+    if ((isNaN(h) || h < 15 || h > 450) && fallbackText) {
+      const hMatch = fallbackText.match(/висот[аи]\s*(?:рослин|стебла)?\s*[:\-–]?\s*(\d{2,3}(?:[.,]\d+)?(?:\s*[-–]\s*\d{2,3}(?:[.,]\d+)?)?)/i);
+      if (hMatch) h = parseNumOrRange(hMatch[1]);
+    }
+    return (!isNaN(h) && h >= 15 && h <= 450) ? h : null;
+  }
+
   // Парсинг та нормалізація даних
   function processData(rows, fileName) {
     showError('');
@@ -1122,29 +1241,7 @@
       return;
     }
 
-    // Автоматичний пошук рядка заголовків серед перших 15 рядків таблиці
-    let headerRowIdx = 0;
-    let bestScore = -1;
-    let colIdx = {};
-
-    const scanLimit = Math.min(15, rows.length);
-    for (let rIdx = 0; rIdx < scanLimit; rIdx++) {
-      const candidateHeaders = (rows[rIdx] || []).map(h => String(h || '').replace(/\s+/g, ' ').trim().toLowerCase());
-      const currentMap = {};
-      for (const [field, variants] of Object.entries(HEADER_MAP)) {
-        const idx = candidateHeaders.findIndex(h => h && variants.some(v => h.includes(v)));
-        if (idx !== -1) currentMap[field] = idx;
-      }
-      const reqMatches = ['culture', 'variety', 'originator', 'year'].filter(f => currentMap[f] !== undefined).length;
-      const totalMatches = Object.keys(currentMap).length;
-      const score = reqMatches * 10 + totalMatches;
-      if (score > bestScore) {
-        bestScore = score;
-        headerRowIdx = rIdx;
-        colIdx = currentMap;
-      }
-    }
-
+    const { headerRowIdx, colIdx } = findHeaderRow(rows);
     const missing = ['culture', 'variety', 'originator', 'year'].filter(f => colIdx[f] === undefined);
     if (missing.length > 0) {
       const foundHeaders = (rows[headerRowIdx] || [])
@@ -1157,6 +1254,10 @@
       );
       return;
     }
+
+    DETECTED_HEADERS = (rows[headerRowIdx] || [])
+      .map(h => String(h || '').replace(/\s+/g, ' ').trim())
+      .filter(Boolean);
 
     const parsed = [];
     for (let i = headerRowIdx + 1; i < rows.length; i++) {
@@ -1175,45 +1276,25 @@
       const isForeign = origType === 'foreign';
       const country = countryRaw || (isForeign ? 'Інша країна' : 'Україна');
 
-      // Зведені текстові колонки (часто в реєстрі УІЕСР зони, висота та врожайність записані в описі ознак)
       const descText = r.map((cell, cIdx) => {
         if (cIdx === colIdx.culture || cIdx === colIdx.variety || cIdx === colIdx.originator || cIdx === colIdx.year) return '';
         return String(cell ?? '').trim();
       }).filter(Boolean).join(' ; ');
 
-      let zoneRaw = colIdx.zone !== undefined ? String(r[colIdx.zone] ?? '').trim() : '';
-      let zonesCount = 0;
-      if (zoneRaw) {
-        const tokens = zoneRaw.split(/[,;/\s]+/).map(s => s.trim()).filter(Boolean);
-        zonesCount = tokens.length;
-      } else if (descText) {
-        const foundZones = [];
-        if (/\bстеп[уі]?\b/i.test(descText) || /(?:^|[\s,;(])С(?:$|[\s,;)])/.test(descText)) foundZones.push('С');
-        if (/\bлісостеп[уі]?\b/i.test(descText) || /(?:^|[\s,;(])Л(?:$|[\s,;)])/.test(descText)) foundZones.push('Л');
-        if (/\bполісс[яі]\b/i.test(descText) || /(?:^|[\s,;(])П(?:$|[\s,;)])/.test(descText)) foundZones.push('П');
-        if (foundZones.length) {
-          zoneRaw = foundZones.join(', ');
-          zonesCount = foundZones.length;
-        }
+      const zoneRawCol = colIdx.zone !== undefined ? String(r[colIdx.zone] ?? '').trim() : '';
+      const { zoneRaw, zonesCount } = parseZonesInfo(zoneRawCol, descText);
+
+      let use = colIdx.use !== undefined ? String(r[colIdx.use] ?? '').trim() : '';
+      if (!use && descText) {
+        const uMatch = descText.match(/\b(зерновий|силосний|універсальний|хлібопекарський|олійний|кормовий|пивоварний|круп'яний|столовий|технічний|кондитерський)\b/i);
+        if (uMatch) use = uMatch[1].charAt(0).toUpperCase() + uMatch[1].slice(1).toLowerCase();
       }
 
-      const use = colIdx.use !== undefined ? String(r[colIdx.use] ?? '').trim() : '';
+      const heightRawCol = colIdx.height !== undefined ? String(r[colIdx.height] ?? '').trim() : '';
+      const height = parseHeightValue(heightRawCol, descText);
 
-      let height = colIdx.height !== undefined ? parseFloat(String(r[colIdx.height] ?? '').replace(',', '.')) : NaN;
-      if ((isNaN(height) || height <= 0) && descText) {
-        const hMatch = descText.match(/висот[аи]\s*(?:рослин|стебла)?\s*[:\-–]?\s*(\d{2,3}(?:[.,]\d+)?)(?:\s*[-–]\s*(\d{2,3}(?:[.,]\d+)?))?\s*см/i);
-        if (hMatch) {
-          const h1 = parseFloat(hMatch[1].replace(',', '.'));
-          const h2 = hMatch[2] ? parseFloat(hMatch[2].replace(',', '.')) : h1;
-          height = +((h1 + h2) / 2).toFixed(1);
-        }
-      }
-
-      let maturity = colIdx.maturity !== undefined ? String(r[colIdx.maturity] ?? '').trim() : '';
-      if (!maturity && descText) {
-        const mMatch = descText.match(/\b(ультраранн[іій]|ранньостигл[іій]|середньоранн[іій]|середньостигл[іій]|середньопізн[іій]|пізньостигл[іій])\b/i);
-        if (mMatch) maturity = mMatch[1].charAt(0).toUpperCase() + mMatch[1].slice(1).toLowerCase();
-      }
+      const matRawCol = colIdx.maturity !== undefined ? String(r[colIdx.maturity] ?? '').trim() : '';
+      const maturity = parseMaturityInfo(matRawCol, descText);
 
       let genPot = colIdx.genPot !== undefined ? parseFloat(String(r[colIdx.genPot] ?? '').replace(',', '.')) : NaN;
       if ((isNaN(genPot) || genPot <= 0) && descText) {
@@ -1224,7 +1305,7 @@
       parsed.push({
         culture, variety, originator, origType, isForeign, country,
         year: yearNum, zoneRaw, zonesCount, use,
-        height: isNaN(height) || height <= 0 ? null : height,
+        height,
         maturity,
         genPot: isNaN(genPot) || genPot <= 0 ? null : genPot
       });
@@ -1247,78 +1328,76 @@
     $('appWorkspace').classList.remove('hidden');
 
     populateSelects();
-    updateStatusBar();
+    updateStatusSummary();
     activateTab('overview');
   }
 
-  function updateStatusBar() {
+  function updateStatusSummary() {
     const active = getActiveData();
     if (SELECTED_CULTURE === 'all') {
       $('statusText').innerHTML = `<strong>${esc(LOADED_FILE_NAME)}</strong> — усього <strong>${DATA.length.toLocaleString('uk-UA')}</strong> сортів (рік CY: ${CURRENT_YEAR})`;
     } else {
-      $('statusText').innerHTML = `Культура: <strong>${esc(SELECTED_CULTURE)}</strong> — <strong>${active.length.toLocaleString('uk-UA')}</strong> із ${DATA.length.toLocaleString('uk-UA')} сортів (${pct(active.length, DATA.length)}%)`;
+      $('statusText').innerHTML = `Культура: <strong style="color:var(--ua);">${esc(SELECTED_CULTURE)}</strong> — <strong>${active.length.toLocaleString('uk-UA')}</strong> із ${DATA.length.toLocaleString('uk-UA')} сортів (${pct(active.length, DATA.length)}%)`;
     }
   }
 
   function populateSelects() {
-    const cultures = [...new Set(DATA.map(d => d.culture))].sort((a, b) => a.localeCompare(b, 'uk'));
+    const counts = new Map();
+    DATA.forEach(d => counts.set(d.culture, (counts.get(d.culture) || 0) + 1));
+    const cultures = [...counts.keys()].sort((a, b) => a.localeCompare(b, 'uk'));
+
     const globalOpts = `<option value="all">Усі культури (${DATA.length.toLocaleString('uk-UA')})</option>` +
-      cultures.map(c => {
-        const cnt = DATA.filter(d => d.culture === c).length;
-        return `<option value="${esc(c)}">${esc(c)} (${cnt})</option>`;
-      }).join('');
+      cultures.map(c => `<option value="${esc(c)}">${esc(c)} (${counts.get(c)})</option>`).join('');
     $('globalCultureFilter').innerHTML = globalOpts;
     $('globalCultureFilter').value = SELECTED_CULTURE;
 
     const opts = `<option value="all">Усі культури</option>` + cultures.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
     ['origCultureFilter', 'yearsCultureFilter', 'traitsCultureFilter'].forEach(id => {
       $(id).innerHTML = opts;
+      $(id).value = SELECTED_CULTURE;
     });
   }
 
-  function setGlobalCulture(cultureVal) {
-    SELECTED_CULTURE = cultureVal || 'all';
-    $('globalCultureFilter').value = SELECTED_CULTURE;
+  function selectGlobalCulture(cultureValue) {
+    SELECTED_CULTURE = cultureValue;
+    $('globalCultureFilter').value = cultureValue;
     ['origCultureFilter', 'yearsCultureFilter', 'traitsCultureFilter'].forEach(id => {
-      if ($(id)) $(id).value = SELECTED_CULTURE;
+      $(id).value = cultureValue;
     });
-    updateStatusBar();
+    updateStatusSummary();
     activateTab(ACTIVE_TAB);
   }
 
   // M1: Загальний огляд
   function refreshOverview() {
     destroyAllCharts();
-    const activeData = getActiveData();
-    const total = activeData.length;
-    const culturesCount = new Set(activeData.map(d => d.culture)).size;
-    const uaCount = activeData.filter(d => !d.isForeign).length;
+    const dataset = getActiveData();
+    const total = dataset.length;
+    const culturesCount = new Set(dataset.map(d => d.culture)).size;
+    const uaCount = dataset.filter(d => !d.isForeign).length;
     const forCount = total - uaCount;
-    const cyCount = activeData.filter(d => d.year === CURRENT_YEAR).length;
-    const y5Count = activeData.filter(d => d.year > CURRENT_YEAR - 5).length;
+    const cyCount = dataset.filter(d => d.year === CURRENT_YEAR).length;
+    const y5Count = dataset.filter(d => d.year > CURRENT_YEAR - 5).length;
+    const years = getAnalysisYears(dataset);
+    const periodSet = new Set(years);
+    const periodCount = dataset.filter(d => periodSet.has(d.year)).length;
 
-    const years = getAnalysisYears(activeData);
-    const periodStart = years[0] || CURRENT_YEAR;
-    const periodData = YEARS_WINDOW === 'all'
-      ? activeData
-      : activeData.filter(d => d.year >= periodStart);
-
-    const scopeSub = SELECTED_CULTURE === 'all'
+    const firstCardSub = SELECTED_CULTURE === 'all'
       ? `Культур: ${culturesCount}`
       : `Частка в реєстрі: ${pct(total, DATA.length)}%`;
 
     $('overviewYearsChartTitle').textContent = `Динаміка реєстрації за ${getPeriodLabel()} (UA / Зарубіжні)`;
 
     $('overviewMetrics').innerHTML = `
-      <div class="metric-card"><div class="metric-label">${SELECTED_CULTURE === 'all' ? 'Усього сортів' : 'Сортів культури'}</div><div class="metric-value">${total.toLocaleString('uk-UA')}</div><div class="metric-sub">${scopeSub}</div></div>
-      <div class="metric-card"><div class="metric-label">Вітчизняна селекція</div><div class="metric-value" style="color:var(--ua)">${uaCount.toLocaleString('uk-UA')}</div><div class="metric-sub">${pct(uaCount, total)}% вибірки</div></div>
-      <div class="metric-card"><div class="metric-label">Зарубіжна селекція</div><div class="metric-value" style="color:var(--foreign)">${forCount.toLocaleString('uk-UA')}</div><div class="metric-sub">${pct(forCount, total)}% вибірки</div></div>
+      <div class="metric-card"><div class="metric-label">Усього сортів</div><div class="metric-value">${total.toLocaleString('uk-UA')}</div><div class="metric-sub">${firstCardSub}</div></div>
+      <div class="metric-card"><div class="metric-label">Вітчизняна селекція</div><div class="metric-value" style="color:var(--ua)">${uaCount.toLocaleString('uk-UA')}</div><div class="metric-sub">${pct(uaCount, total)}% від вибірки</div></div>
+      <div class="metric-card"><div class="metric-label">Зарубіжна селекція</div><div class="metric-value" style="color:var(--foreign)">${forCount.toLocaleString('uk-UA')}</div><div class="metric-sub">${pct(forCount, total)}% від вибірки</div></div>
       <div class="metric-card"><div class="metric-label">Занесено у ${CURRENT_YEAR} (CY)</div><div class="metric-value">${cyCount.toLocaleString('uk-UA')}</div><div class="metric-sub">Останні 5 р.: ${y5Count}</div></div>
-      <div class="metric-card"><div class="metric-label">За ${getPeriodLabel()}</div><div class="metric-value" style="color:var(--accent)">${periodData.length.toLocaleString('uk-UA')}</div><div class="metric-sub">${pct(periodData.length, total)}% вибірки</div></div>
+      <div class="metric-card"><div class="metric-label">За ${getPeriodLabel()}</div><div class="metric-value" style="color:var(--accent)">${periodCount.toLocaleString('uk-UA')}</div><div class="metric-sub">${pct(periodCount, total)}% вибірки</div></div>
     `;
 
-    const uaByYear = years.map(y => activeData.filter(d => d.year === y && !d.isForeign).length);
-    const forByYear = years.map(y => activeData.filter(d => d.year === y && d.isForeign).length);
+    const uaByYear = years.map(y => dataset.filter(d => d.year === y && !d.isForeign).length);
+    const forByYear = years.map(y => dataset.filter(d => d.year === y && d.isForeign).length);
 
     CHARTS.overviewYears = new Chart($('chartOverviewYears'), {
       type: 'bar',
@@ -1345,7 +1424,7 @@
     });
   }
 
-  // M2: Аналіз за культурою або детальний перелік сортів обраної культури
+  // M2: Аналіз за культурою або перелік сортів обраної культури
   function renderCultures() {
     if (SELECTED_CULTURE !== 'all') {
       $('allCulturesCard').classList.add('hidden');
@@ -1381,8 +1460,8 @@
     $('culturesTableBody').innerHTML = list.map(r => {
       const share = pct(r.total, totalAll);
       return `
-        <tr style="cursor:pointer;" title="Натисніть, щоб відкрити аналітику по культурі «${esc(r.culture)}»" onclick="window.__selectCultureFromRow('${esc(r.culture).replace(/'/g, "\\'")}')">
-          <td><strong style="color:var(--ua); text-decoration:underline dotted;">${esc(r.culture)}</strong></td>
+        <tr style="cursor:pointer;" title="Натисніть, щоб перейти до аналітики культури «${esc(r.culture)}»" onclick="window.__selectCultureFromTable('${esc(r.culture).replace(/'/g, "\\'")}')">
+          <td><strong style="color:var(--ua); text-decoration:underline;">${esc(r.culture)}</strong></td>
           <td>${r.total}</td>
           <td>${r.ua} <span style="color:var(--text-muted)">(${pct(r.ua, r.total)}%)</span></td>
           <td>${r.foreign} <span style="color:var(--text-muted)">(${pct(r.foreign, r.total)}%)</span></td>
@@ -1400,24 +1479,30 @@
 
   function renderSingleCultureVarieties() {
     const q = ($('varietySearchInput')?.value || '').trim().toLowerCase();
-    const originF = $('varietyOriginFilter')?.value || 'all';
-    const items = getActiveData().filter(d => {
-      if (originF === 'ua' && d.isForeign) return false;
-      if (originF === 'foreign' && !d.isForeign) return false;
-      if (q && !(`${d.variety} ${d.originator} ${d.country}`.toLowerCase().includes(q))) return false;
-      return true;
-    }).sort((a, b) => b.year - a.year || a.variety.localeCompare(b.variety, 'uk'));
+    const orig = $('varietyOriginFilter')?.value || 'all';
+    let list = getActiveData();
+    if (orig === 'ua') list = list.filter(d => !d.isForeign);
+    if (orig === 'foreign') list = list.filter(d => d.isForeign);
+    if (q) {
+      list = list.filter(d =>
+        d.variety.toLowerCase().includes(q) ||
+        d.originator.toLowerCase().includes(q) ||
+        d.country.toLowerCase().includes(q)
+      );
+    }
+    list = [...list].sort((a, b) => b.year - a.year || a.variety.localeCompare(b.variety, 'uk'));
 
-    $('singleCultureVarietiesBody').innerHTML = items.map((d, idx) => {
+    $('singleCultureVarietiesBody').innerHTML = list.map((d, idx) => {
       const originBadge = d.isForeign
         ? `<span class="badge badge-foreign">${esc(d.country)}</span>`
-        : `<span class="badge badge-state">Україна</span>`;
-      const extra = [
+        : `<span class="badge badge-state">Україна (UA)</span>`;
+      const traitsParts = [
         d.use,
         d.maturity,
         d.height ? `висота ${d.height} см` : '',
         d.genPot ? `потенціал ${d.genPot}` : ''
-      ].filter(Boolean).join(' • ');
+      ].filter(Boolean).join('; ') || '—';
+
       return `
         <tr>
           <td>${idx + 1}</td>
@@ -1426,58 +1511,63 @@
           <td>${originBadge}</td>
           <td>${d.year}</td>
           <td>${esc(d.zoneRaw || '—')}</td>
-          <td>${esc(extra || '—')}</td>
+          <td>${esc(traitsParts)}</td>
         </tr>
       `;
-    }).join('');
+    }).join('') || `<tr><td colspan="7" style="text-align:center; color:var(--text-muted);">Сортів за вказаним фільтром не знайдено.</td></tr>`;
   }
 
-  window.__selectCultureFromRow = cultName => {
-    setGlobalCulture(cultName);
-    activateTab('overview');
-  };
+  window.__selectCultureFromTable = culture => selectGlobalCulture(culture);
 
   // M3: Аналіз іноземної селекції
   function renderSelection() {
     destroyAllCharts();
-    const activeData = getActiveData();
-    const foreignData = activeData.filter(d => d.isForeign);
-    const total = activeData.length;
+    const dataset = getActiveData();
+    const foreignData = dataset.filter(d => d.isForeign);
+    const total = dataset.length;
     const fTotal = foreignData.length;
     const fCy = foreignData.filter(d => d.year === CURRENT_YEAR).length;
     const fPrev = foreignData.filter(d => d.year === CURRENT_YEAR - 1).length;
     const f5 = foreignData.filter(d => d.year > CURRENT_YEAR - 5).length;
-    const f10 = foreignData.filter(d => d.year > CURRENT_YEAR - 10).length;
+    const years = getAnalysisYears(dataset);
+    const periodSet = new Set(years);
+    const fPeriod = foreignData.filter(d => periodSet.has(d.year)).length;
     const growth = fPrev ? (((fCy - fPrev) / fPrev) * 100).toFixed(1) : '—';
+
+    $('foreignTrendChartTitle').textContent = `Тренд надходження зарубіжних сортів (${getPeriodLabel()})`;
 
     $('selectionMetrics').innerHTML = `
       <div class="metric-card"><div class="metric-label">Зарубіжних сортів</div><div class="metric-value" style="color:var(--foreign)">${fTotal}</div><div class="metric-sub">${pct(fTotal, total)}% від вибірки</div></div>
-      <div class="metric-card"><div class="metric-label">У ${CURRENT_YEAR} році (CY)</div><div class="metric-value">${fCy}</div><div class="metric-sub">Приріст до попереднього: ${growth}%</div></div>
+      <div class="metric-card"><div class="metric-label">У ${CURRENT_YEAR} році (CY)</div><div class="metric-value">${fCy}</div><div class="metric-sub">Приріст до ${CURRENT_YEAR - 1}: ${growth}%</div></div>
       <div class="metric-card"><div class="metric-label">За останні 5 років</div><div class="metric-value">${f5}</div><div class="metric-sub">${pct(f5, fTotal)}% іноземних</div></div>
-      <div class="metric-card"><div class="metric-label">За останні 10 років</div><div class="metric-value">${f10}</div><div class="metric-sub">${pct(f10, fTotal)}% іноземних</div></div>
+      <div class="metric-card"><div class="metric-label">За ${getPeriodLabel()}</div><div class="metric-value" style="color:var(--accent)">${fPeriod}</div><div class="metric-sub">${pct(fPeriod, fTotal)}% іноземних</div></div>
     `;
 
-    const countryMap = {};
-    foreignData.forEach(d => { countryMap[d.country] = (countryMap[d.country] || 0) + 1; });
-    const topCountries = Object.entries(countryMap).sort((a, b) => b[1] - a[1]).slice(0, 15);
+    const countryMap = new Map();
+    foreignData.forEach(d => countryMap.set(d.country, (countryMap.get(d.country) || 0) + 1));
+    const topCountries = [...countryMap.entries()].sort((a, b) => b[1] - a[1]).slice(0, 15);
 
     CHARTS.foreignCountries = new Chart($('chartForeignCountries'), {
       type: 'bar',
       data: {
-        labels: topCountries.map(x => x[0]),
-        datasets: [{ label: 'Кількість сортів', data: topCountries.map(x => x[1]), backgroundColor: COLORS.foreign }]
+        labels: topCountries.map(c => c[0]),
+        datasets: [{ label: 'Кількість сортів', data: topCountries.map(c => c[1]), backgroundColor: COLORS.foreign }]
       },
-      options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+      options: {
+        indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false } }
+      }
     });
-    const years = getAnalysisYears(activeData);
-    $('foreignTrendChartTitle').textContent = `Тренд надходження зарубіжних сортів (${getPeriodLabel()})`;
+
+    const fTrend = years.map(y => foreignData.filter(d => d.year === y).length);
+
     CHARTS.foreignTrend = new Chart($('chartForeignTrend'), {
       type: 'line',
       data: {
         labels: years,
         datasets: [{
           label: 'Зарубіжні сорти',
-          data: years.map(y => foreignData.filter(d => d.year === y).length),
+          data: fTrend,
           borderColor: COLORS.foreign,
           backgroundColor: 'rgba(55, 138, 221, 0.15)',
           fill: true,
@@ -1487,22 +1577,23 @@
       options: { responsive: true, maintainAspectRatio: false }
     });
 
-    const cultTotal = {};
-    const cultFor = {};
-    activeData.forEach(d => {
-      cultTotal[d.culture] = (cultTotal[d.culture] || 0) + 1;
-      if (d.isForeign) cultFor[d.culture] = (cultFor[d.culture] || 0) + 1;
+    const cultMap = new Map();
+    dataset.forEach(d => {
+      if (!cultMap.has(d.culture)) cultMap.set(d.culture, { culture: d.culture, total: 0, foreign: 0 });
+      const item = cultMap.get(d.culture);
+      item.total++;
+      if (d.isForeign) item.foreign++;
     });
 
-    const cultRows = Object.keys(cultFor).sort((a, b) => cultFor[b] - cultFor[a]);
+    const cultRows = [...cultMap.values()].filter(c => c.foreign > 0).sort((a, b) => b.foreign - a.foreign);
     $('foreignCulturesBody').innerHTML = cultRows.map(c => `
       <tr>
-        <td><strong>${esc(c)}</strong></td>
-        <td>${cultFor[c]}</td>
-        <td>${cultTotal[c]}</td>
-        <td>${pct(cultFor[c], cultTotal[c])}%</td>
+        <td><strong>${esc(c.culture)}</strong></td>
+        <td>${c.foreign}</td>
+        <td>${c.total}</td>
+        <td>${pct(c.foreign, c.total)}%</td>
       </tr>
-    `).join('');
+    `).join('') || `<tr><td colspan="4" style="text-align:center; color:var(--text-muted);">Для обраної культури зарубіжних сортів не виявлено.</td></tr>`;
   }
 
   // M4: Аналіз оригінаторів
@@ -1518,26 +1609,25 @@
 
     const map = new Map();
     filtered.forEach(d => {
-      if (!map.has(d.originator)) {
-        map.set(d.originator, { name: d.originator, type: d.origType, count: 0 });
-      }
-      map.get(d.originator).count++;
+      const key = `${d.originator}|||${d.origType}`;
+      if (!map.has(key)) map.set(key, { name: d.originator, type: d.origType, count: 0 });
+      map.get(key).count++;
     });
 
-    const sorted = [...map.values()].sort((a, b) => b.count - a.count).slice(0, 100);
+    const top = [...map.values()].sort((a, b) => b.count - a.count).slice(0, 100);
     const totalFiltered = filtered.length;
 
-    const badgeHtml = t => {
-      if (t === 'ua_state') return '<span class="badge badge-state">Державна UA</span>';
-      if (t === 'ua_comm') return '<span class="badge badge-comm">Комерційна UA</span>';
-      return '<span class="badge badge-foreign">Зарубіжна</span>';
+    const badgeMap = {
+      ua_state: '<span class="badge badge-state">Державна UA</span>',
+      ua_comm: '<span class="badge badge-comm">Комерційна UA</span>',
+      foreign: '<span class="badge badge-foreign">Зарубіжна</span>'
     };
 
-    $('originatorsTableBody').innerHTML = sorted.map((o, i) => `
+    $('originatorsTableBody').innerHTML = top.map((o, idx) => `
       <tr>
-        <td>${i + 1}</td>
+        <td>${idx + 1}</td>
         <td><strong>${esc(o.name)}</strong></td>
-        <td>${badgeHtml(o.type)}</td>
+        <td>${badgeMap[o.type] || ''}</td>
         <td>${o.count}</td>
         <td>${pct(o.count, totalFiltered)}%</td>
       </tr>
@@ -1550,19 +1640,29 @@
     const cultFilter = $('yearsCultureFilter').value;
     const sub = cultFilter === 'all' ? DATA : DATA.filter(d => d.culture === cultFilter);
 
-    const cy = sub.filter(d => d.year === CURRENT_YEAR).length;
-    const prev = sub.filter(d => d.year === CURRENT_YEAR - 1).length;
     const years = getAnalysisYears(sub);
-    const periodStart = years[0] || CURRENT_YEAR;
-    const inPeriod = YEARS_WINDOW === 'all' ? sub.length : sub.filter(d => d.year >= periodStart).length;
-
     $('yearsCompareChartTitle').textContent = `Порівняльна динаміка реєстрації UA vs Зарубіжні (${getPeriodLabel()})`;
+    const uaSeries = years.map(y => sub.filter(d => d.year === y && !d.isForeign).length);
+    const forSeries = years.map(y => sub.filter(d => d.year === y && d.isForeign).length);
+    const totSeries = years.map((_, i) => uaSeries[i] + forSeries[i]);
+
+    const maxVal = Math.max(...totSeries);
+    const peakYear = years[totSeries.indexOf(maxVal)];
+
+    const lastIdx = years.length - 1;
+    const prevIdx = Math.max(0, years.length - 2);
+    const cyVal = totSeries[lastIdx];
+    const prevVal = totSeries[prevIdx];
+    const trendRatio = prevVal ? cyVal / prevVal : 1;
+
+    let trendBadge = '<span class="badge badge-stable">→ Стабільний</span>';
+    if (trendRatio > 1.05) trendBadge = '<span class="badge badge-up">↗ Зростання</span>';
+    else if (trendRatio < 0.95) trendBadge = '<span class="badge badge-down">↘ Спад</span>';
 
     $('yearsMetrics').innerHTML = `
-      <div class="metric-card"><div class="metric-label">Усього у вибірці</div><div class="metric-value">${sub.length}</div></div>
-      <div class="metric-card"><div class="metric-label">${CURRENT_YEAR} рік (CY)</div><div class="metric-value" style="color:var(--ua)">${cy}</div><div class="metric-sub">Попередній рік: ${prev}</div></div>
-      <div class="metric-card"><div class="metric-label">За ${getPeriodLabel()}</div><div class="metric-value" style="color:var(--accent)">${inPeriod}</div><div class="metric-sub">${pct(inPeriod, sub.length)}% від вибірки</div></div>
-      <div class="metric-card"><div class="metric-label">Середньорічно за період</div><div class="metric-value">${(inPeriod / Math.max(1, years.length)).toFixed(1)}</div><div class="metric-sub">сортів / рік</div></div>
+      <div class="metric-card"><div class="metric-label">Піковий рік (${getPeriodLabel()})</div><div class="metric-value">${peakYear}</div><div class="metric-sub">${maxVal} сортів</div></div>
+      <div class="metric-card"><div class="metric-label">Поточний рік (${CURRENT_YEAR})</div><div class="metric-value">${cyVal}</div><div class="metric-sub">Попередній (${CURRENT_YEAR - 1}): ${prevVal}</div></div>
+      <div class="metric-card"><div class="metric-label">Характер тренду</div><div class="metric-value" style="font-size:1.15rem; margin-top:0.5rem;">${trendBadge}</div><div class="metric-sub">Коефіцієнт: ${trendRatio.toFixed(2)}</div></div>
     `;
 
     CHARTS.yearsCompare = new Chart($('chartYearsCompare'), {
@@ -1570,36 +1670,38 @@
       data: {
         labels: years,
         datasets: [
-          { label: 'Вітчизняна селекція (UA)', data: years.map(y => sub.filter(d => d.year === y && !d.isForeign).length), borderColor: COLORS.ua, tension: 0.25 },
-          { label: 'Зарубіжна селекція', data: years.map(y => sub.filter(d => d.year === y && d.isForeign).length), borderColor: COLORS.foreign, tension: 0.25 }
+          { label: 'Вітчизняні (UA)', data: uaSeries, borderColor: COLORS.ua, backgroundColor: COLORS.ua, tension: 0.25 },
+          { label: 'Зарубіжні', data: forSeries, borderColor: COLORS.foreign, backgroundColor: COLORS.foreign, tension: 0.25 },
+          { label: 'Усього', data: totSeries, borderColor: COLORS.accent, borderDash: [5, 5], tension: 0.25 }
         ]
       },
       options: { responsive: true, maintainAspectRatio: false }
     });
   }
 
-  // M6: Зони та напрями використання
+  // M6: Зони вирощування та напрямки використання
   function renderZones() {
     destroyAllCharts();
-    const activeData = getActiveData();
-    const z1 = activeData.filter(d => d.zonesCount === 1).length;
-    const z2 = activeData.filter(d => d.zonesCount === 2).length;
-    const z3 = activeData.filter(d => d.zonesCount >= 3).length;
-    const z0 = activeData.filter(d => d.zonesCount === 0).length;
+    const dataset = getActiveData();
+    const total = dataset.length;
+    const z1 = dataset.filter(d => d.zonesCount === 1).length;
+    const z2 = dataset.filter(d => d.zonesCount === 2).length;
+    const z3 = dataset.filter(d => d.zonesCount >= 3).length;
+    const z0 = dataset.filter(d => d.zonesCount === 0).length;
 
-    const noteEl = $('zonesInfoNote');
-    if (activeData.length > 0 && z0 === activeData.length) {
-      noteEl.innerHTML = '<strong>Примітка щодо зональності:</strong> Для обраної культури в Державному реєстрі рекомендовані зони вирощування (Степ / Лісостеп / Полісся) не зазначені — це характерно для культур закритого ґрунту, декоративних або вузькоспеціалізованих рослин, придатних для поширення по всій території України.';
-      noteEl.classList.remove('hidden');
+    const zNote = $('zonesInfoNote');
+    if (total > 0 && z0 === total) {
+      zNote.innerHTML = '<strong>Примітка:</strong> У поточному файлі реєстру для обраної культури окрема колонка <em>«Зона вирощування»</em> (Степ / Лісостеп / Полісся) не заповнена або культура вирощується поза зональним поділом.';
+      zNote.classList.remove('hidden');
     } else {
-      noteEl.classList.add('hidden');
+      zNote.classList.add('hidden');
     }
 
     $('zonesMetrics').innerHTML = `
-      <div class="metric-card"><div class="metric-label">1 зона (вузькоспеціалізовані)</div><div class="metric-value">${z1}</div><div class="metric-sub">${pct(z1, activeData.length)}%</div></div>
-      <div class="metric-card"><div class="metric-label">2 зони (пластичні)</div><div class="metric-value" style="color:var(--foreign)">${z2}</div><div class="metric-sub">${pct(z2, activeData.length)}%</div></div>
-      <div class="metric-card"><div class="metric-label">3+ зони (універсальні)</div><div class="metric-value" style="color:var(--ua)">${z3}</div><div class="metric-sub">${pct(z3, activeData.length)}%</div></div>
-      <div class="metric-card"><div class="metric-label">Не вказано / захищений ґрунт</div><div class="metric-value">${z0}</div></div>
+      <div class="metric-card"><div class="metric-label">1 зона (вузькоспеціалізовані)</div><div class="metric-value">${z1}</div><div class="metric-sub">${pct(z1, total)}%</div></div>
+      <div class="metric-card"><div class="metric-label">2 зони (пластичні)</div><div class="metric-value" style="color:var(--foreign)">${z2}</div><div class="metric-sub">${pct(z2, total)}%</div></div>
+      <div class="metric-card"><div class="metric-label">3+ зони (універсальні)</div><div class="metric-value" style="color:var(--ua)">${z3}</div><div class="metric-sub">${pct(z3, total)}%</div></div>
+      <div class="metric-card"><div class="metric-label">Не вказано / захищений ґрунт</div><div class="metric-value">${z0}</div><div class="metric-sub">${pct(z0, total)}%</div></div>
     `;
 
     CHARTS.zonesBar = new Chart($('chartZonesBar'), {
@@ -1611,18 +1713,18 @@
       options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
     });
 
-    const useMap = {};
-    activeData.forEach(d => {
+    const useMap = new Map();
+    dataset.forEach(d => {
       const u = d.use || 'Не вказано';
-      useMap[u] = (useMap[u] || 0) + 1;
+      useMap.set(u, (useMap.get(u) || 0) + 1);
     });
-    const topUse = Object.entries(useMap).sort((a, b) => b[1] - a[1]).slice(0, 8);
+    const topUses = [...useMap.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
 
     CHARTS.usePie = new Chart($('chartUsePie'), {
       type: 'pie',
       data: {
-        labels: topUse.map(x => x[0]),
-        datasets: [{ data: topUse.map(x => x[1]), backgroundColor: COLORS.palette }]
+        labels: topUses.map(u => u[0]),
+        datasets: [{ data: topUses.map(u => u[1]), backgroundColor: COLORS.palette }]
       },
       options: { responsive: true, maintainAspectRatio: false }
     });
@@ -1636,21 +1738,28 @@
 
     const heights = sub.map(d => d.height).filter(v => v !== null && v > 0);
     const noteEl = $('traitsInfoNote');
+    const colsInfo = DETECTED_HEADERS.length
+      ? `<div style="margin-top:0.35rem; font-size:0.78rem; color:var(--text-muted);"><strong>Виявлені стовпці у файлі:</strong> ${esc(DETECTED_HEADERS.join(' | '))}</div>`
+      : '';
     if (sub.length > 0 && heights.length === 0) {
-      noteEl.innerHTML = '<strong>Примітка щодо морфологічних ознак:</strong> У завантаженому файлі реєстру для обраної культури показник <em>«Висота рослин (см)»</em> відсутній — за методикою кваліфікаційної експертизи (УІЕСР) висота рослин фіксується переважно для зернових, зернобобових, технічних та кормових культур і не наводиться для плодових, ягідних, овочевих або декоративних рослин.';
+      noteEl.innerHTML = '<strong>Примітка щодо морфологічних ознак:</strong> У завантаженому файлі реєстру для обраної культури числовий показник <em>«Висота рослин (см)»</em> відсутній — скорочена вигрузка Державного реєстру (sops.gov.ua) містить лише базові реєстраційні поля без повного опису кваліфікаційної експертизи.' + colsInfo;
+      noteEl.classList.remove('hidden');
+    } else if (colsInfo) {
+      noteEl.innerHTML = colsInfo;
       noteEl.classList.remove('hidden');
     } else {
       noteEl.classList.add('hidden');
     }
 
     const bins = ['< 60 см', '60–89 см', '90–119 см', '120–149 см', '150+ см'];
-    const binCounts = [
-      heights.filter(h => h < 60).length,
-      heights.filter(h => h >= 60 && h < 90).length,
-      heights.filter(h => h >= 90 && h < 120).length,
-      heights.filter(h => h >= 120 && h < 150).length,
-      heights.filter(h => h >= 150).length
-    ];
+    const binCounts = [0, 0, 0, 0, 0];
+    heights.forEach(h => {
+      if (h < 60) binCounts[0]++;
+      else if (h < 90) binCounts[1]++;
+      else if (h < 120) binCounts[2]++;
+      else if (h < 150) binCounts[3]++;
+      else binCounts[4]++;
+    });
 
     CHARTS.heightHist = new Chart($('chartHeightHist'), {
       type: 'bar',
@@ -1661,26 +1770,27 @@
       options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
     });
 
-    const matMap = {};
+    const matMap = new Map();
     sub.forEach(d => {
       const m = d.maturity || 'Не вказано';
-      matMap[m] = (matMap[m] || 0) + 1;
+      matMap.set(m, (matMap.get(m) || 0) + 1);
     });
-    const topMat = Object.entries(matMap).sort((a, b) => b[1] - a[1]).slice(0, 8);
+    const topMat = [...matMap.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
 
     CHARTS.maturityPie = new Chart($('chartMaturityPie'), {
       type: 'doughnut',
       data: {
-        labels: topMat.map(x => x[0]),
-        datasets: [{ data: topMat.map(x => x[1]), backgroundColor: COLORS.palette }]
+        labels: topMat.map(m => m[0]),
+        datasets: [{ data: topMat.map(m => m[1]), backgroundColor: COLORS.palette }]
       },
       options: { responsive: true, maintainAspectRatio: false }
     });
 
     const years = getAnalysisYears(sub);
-    const avgYields = years.map(y => {
-      const vals = sub.filter(d => d.year === y && d.genPot !== null).map(d => d.genPot);
-      return vals.length ? +(vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(2) : null;
+    const avgYieldByYear = years.map(y => {
+      const vals = sub.filter(d => d.year === y && d.genPot !== null && d.genPot > 0).map(d => d.genPot);
+      if (!vals.length) return null;
+      return +(vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(2);
     });
 
     CHARTS.genPotLine = new Chart($('chartGenPotLine'), {
@@ -1688,41 +1798,54 @@
       data: {
         labels: years,
         datasets: [{
-          label: 'Середній потенціал врожайності (т/га або ц/га)',
-          data: avgYields,
+          label: 'Середній потенціал врожайності',
+          data: avgYieldByYear,
           borderColor: COLORS.accent,
-          tension: 0.25,
-          spanGaps: true
+          backgroundColor: 'rgba(186, 117, 23, 0.15)',
+          spanGaps: true,
+          tension: 0.25
         }]
       },
       options: { responsive: true, maintainAspectRatio: false }
     });
   }
 
-  // M8: AI-аналіз (Claude API)
-  async function runClaudeAnalysis(customQuestion) {
+  // M8: Інтегрований AI-аналіз
+  async function runAiAnalysis(customQuestion = '') {
     const apiKey = $('aiApiKey').value.trim();
-    const endpoint = $('aiEndpoint').value.trim();
-    const output = $('aiOutput');
+    const endpoint = $('aiEndpoint').value.trim() || 'https://api.anthropic.com/v1/messages';
+    const out = $('aiOutput');
 
     if (!apiKey) {
-      output.textContent = 'Будь ласка, введіть Anthropic API Key у поле вище.';
+      out.textContent = 'Помилка: введіть ваш Anthropic API Key у відповідне поле вище.';
       return;
     }
 
-    const activeData = getActiveData();
-    const total = activeData.length;
-    const ua = activeData.filter(d => !d.isForeign).length;
-    const scopeLabel = SELECTED_CULTURE === 'all' ? 'усьому реєстру' : `культурі «${SELECTED_CULTURE}»`;
-    const summary = `Аналіз по ${scopeLabel}. Усього сортів у вибірці: ${total}. Вітчизняна селекція: ${ua} (${pct(ua, total)}%), зарубіжна: ${total - ua} (${pct(total - ua, total)}%). Актуальний рік: ${CURRENT_YEAR}.`;
-    const prompt = customQuestion
-      ? `${summary}\nЗапитання дослідника: ${customQuestion}`
-      : `${summary}\nСформуй структурований науковий висновок щодо стану та тенденцій селекції в Україні (3–4 абзаци).`;
+    const dataset = getActiveData();
+    const total = dataset.length;
+    const ua = dataset.filter(d => !d.isForeign).length;
+    const foreign = total - ua;
+    const topCultures = [...dataset.reduce((m, d) => m.set(d.culture, (m.get(d.culture) || 0) + 1), new Map()).entries()]
+      .sort((a, b) => b[1] - a[1]).slice(0, 10).map(([k, v]) => `${k} (${v})`).join(', ');
 
-    output.textContent = 'Формування аналітичного звіту...';
+    const scopeLabel = SELECTED_CULTURE === 'all' ? 'усі культури реєстру' : `культура «${SELECTED_CULTURE}»`;
+    const statsContext = `Зведена статистика Державного реєстру сортів рослин України (${scopeLabel}, актуальний рік CY=${CURRENT_YEAR}):
+- Усього сортів у вибірці: ${total}
+- Вітчизняна селекція (UA): ${ua} (${pct(ua, total)}%)
+- Зарубіжна селекція: ${foreign} (${pct(foreign, total)}%)
+- Топ культури у вибірці: ${topCultures}`;
+
+    const promptText = customQuestion
+      ? `${statsContext}\n\nЗапитання дослідника: ${customQuestion}`
+      : `${statsContext}\n\nСформуй структурований науковий аналітичний звіт українською мовою для кафедри генетики, селекції та насінництва БНАУ:
+1. Загальна оцінка стану Державного реєстру та темпів оновлення сортименту.
+2. Співвідношення вітчизняної та зарубіжної селекції, ризики й переваги.
+3. Практичні рекомендації щодо селекційної роботи та насінництва.`;
+
+    out.textContent = 'Виконується запит до Claude API... Будь ласка, зачекайте.';
 
     try {
-      const res = await fetch(endpoint, {
+      const response = await fetch(endpoint, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -1732,23 +1855,33 @@
         },
         body: JSON.stringify({
           model: 'claude-3-5-sonnet-20241022',
-          max_tokens: 1024,
-          messages: [{ role: 'user', content: prompt }]
+          max_tokens: 1500,
+          messages: [{ role: 'user', content: promptText }]
         })
       });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json?.error?.message || `HTTP ${res.status}`);
-      output.textContent = json.content?.[0]?.text || 'Відповідь отримано, але текст порожній.';
+
+      if (!response.ok) {
+        const errText = await response.text();
+        throw new Error(`HTTP ${response.status}: ${errText}`);
+      }
+
+      const json = await response.json();
+      const reply = json?.content?.[0]?.text || 'Отримано порожню відповідь від API.';
+      out.textContent = reply;
     } catch (err) {
-      output.textContent = `Помилка запиту до API: ${err.message}`;
+      out.textContent = `Помилка звернення до AI API: ${err.message}\n\nПідказка: якщо браузер блокує запит через політику CORS, використайте локальний проксі-сервер або перевірте коректність ключа API.`;
     }
   }
 
-  // Перемикання вкладок
+  // Навігація по вкладках
   function activateTab(tabName) {
     ACTIVE_TAB = tabName;
-    document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabName));
-    document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === `tab-${tabName}`));
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.tab === tabName);
+    });
+    document.querySelectorAll('.tab-panel').forEach(panel => {
+      panel.classList.toggle('active', panel.id === `tab-${tabName}`);
+    });
 
     if (tabName === 'overview') refreshOverview();
     else if (tabName === 'cultures') renderCultures();
@@ -1759,25 +1892,29 @@
     else if (tabName === 'traits') renderTraits();
   }
 
-  // Друк поточного аналітичного модуля / звіту по культурі
+  // Друк поточного аналітичного звіту
   function printReport() {
     const tabLabels = {
       overview: 'Загальний огляд',
-      cultures: SELECTED_CULTURE === 'all' ? 'Розподіл за культурами' : 'Перелік сортів культури',
-      selection: 'Аналіз вітчизняної та зарубіжної селекції',
-      originators: 'Рейтинг оригінаторів',
+      cultures: SELECTED_CULTURE === 'all' ? 'Аналіз за культурами' : `Перелік сортів культури «${SELECTED_CULTURE}»`,
+      selection: 'Аналіз вітчизняної та іноземної селекції',
+      originators: 'Аналіз оригінаторів',
       years: 'Динаміка реєстрації за роками',
-      zones: 'Зональний розподіл та напрями використання',
+      zones: 'Зони вирощування та напрямки використання',
       traits: 'Господарсько цінні ознаки',
-      ai: 'Аналітичний науковий висновок'
+      ai: 'AI-аналітичний звіт'
     };
-    const cultText = SELECTED_CULTURE === 'all' ? 'Усі культури реєстру' : `Культура: ${SELECTED_CULTURE}`;
-    const todayStr = new Date().toLocaleDateString('uk-UA');
-    $('printMeta').textContent = `${cultText} | Період: ${getPeriodLabel()} | Розділ: ${tabLabels[ACTIVE_TAB] || ''} | Файл: ${LOADED_FILE_NAME} | Дата друку: ${todayStr}`;
-    setTimeout(() => window.print(), 100);
+    const scopeText = SELECTED_CULTURE === 'all' ? 'Усі культури реєстру' : `Культура: ${SELECTED_CULTURE}`;
+    const dateStr = new Date().toLocaleDateString('uk-UA');
+    $('printMeta').textContent = `${scopeText} | Період: ${getPeriodLabel()} | Розділ: ${tabLabels[ACTIVE_TAB] || ''} | Сформовано: ${dateStr}`;
+
+    Object.values(CHARTS).forEach(ch => {
+      try { ch.resize(); } catch (_) {}
+    });
+    setTimeout(() => window.print(), 120);
   }
 
-  // Читання файлу
+  // Читання файлу (підтримка багатоаркушевих книг Excel)
   function handleFile(file) {
     if (!file) return;
     if (file.size > 50 * 1024 * 1024) {
@@ -1788,9 +1925,12 @@
     reader.onload = e => {
       try {
         const wb = XLSX.read(e.target.result, { type: 'array' });
-        const sheet = wb.Sheets[wb.SheetNames[0]];
-        const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
-        processData(rows, file.name);
+        let bestRows = [];
+        wb.SheetNames.forEach(name => {
+          const r = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: '' });
+          if (r.length > bestRows.length) bestRows = r;
+        });
+        processData(bestRows, file.name);
       } catch (err) {
         showError(`Помилка читання файлу: ${err.message}`);
       }
@@ -1798,78 +1938,142 @@
     reader.readAsArrayBuffer(file);
   }
 
-  // Демо-дані для швидкого ознайомлення
+  // Демо-набір даних
   function loadDemoData() {
     const demoRows = [
-      ['Культура', 'Назва сорту', 'Оригінатор', 'Країна', 'Рік занесення', 'Зона вирощування', 'Напрям використання', 'Висота рослин', 'Скоростиглість', 'Потенціал врожайності'],
-      ['Пшениця озима', 'Подолянка', 'Інститут фізіології рослин і генетики НААН', 'Україна', 2003, 'С, Л, П', 'Хлібопекарський', 98, 'Середньоранній', 9.2],
-      ['Пшениця озима', 'Богдана', 'Інститут фізіології рослин і генетики НААН', 'Україна', 2006, 'С, Л, П', 'Цінний', 102, 'Середньостиглий', 9.8],
-      ['Пшениця озима', 'Кубус', 'KWS Lochow GmbH', 'Німеччина', 2018, 'Л, П', 'Хлібопекарський', 88, 'Середньостиглий', 10.4],
-      ['Пшениця озима', 'РЖТ Реформ', 'RAGT 2n', 'Франція', 2021, 'Л, П', 'Хлібопекарський', 85, 'Середньопізній', 10.8],
-      ['Кукурудза', 'ДН Пивиха', 'ДУ Інститут зернових культур НААН', 'Україна', 2019, 'С, Л, П', 'Зерновий', 235, 'Ранньостиглий', 12.5],
-      ['Кукурудза', 'ДКС 3972', 'Monsanto Technology LLC', 'США', 2022, 'С, Л', 'Зерновий', 250, 'Середньоранній', 14.2],
-      ['Кукурудза', 'П8816', 'Pioneer Hi-Bred International', 'США', 2024, 'С, Л, П', 'Зерновий', 245, 'Середньоранній', 14.6],
-      ['Соняшник', 'Ясон', 'Інститут рослинництва ім. В.Я. Юр’єва НААН', 'Україна', 2007, 'С, Л', 'Олійний', 175, 'Ранньостиглий', 4.1],
-      ['Соняшник', 'НК Неома', 'Syngenta Crop Protection AG', 'Швейцарія', 2020, 'С, Л', 'Олійний', 165, 'Середньоранній', 4.8],
-      ['Соя', 'Аполло', 'ТОВ «Науково-дослідний інститут сої»', 'Україна', 2017, 'Л, П', 'Зерновий', 92, 'Ранньостиглий', 3.9],
-      ['Соя', 'Ментор', 'Saatbau Linz eGen', 'Австрія', 2023, 'Л, П', 'Зерновий', 89, 'Середньоранній', 4.3],
-      ['Ячмінь ярий', 'Святогор', 'Селекційно-генетичний інститут НААН', 'Україна', 2025, 'С, Л', 'Зерновий', 78, 'Середньоранній', 7.6],
-      ['Ріпак озимий', 'Атора', 'NPZ Lembke KG', 'Німеччина', 2026, 'Л, П', 'Олійний', 155, 'Середньостиглий', 5.4]
+      ['Культура', 'Назва сорту', 'Оригінатор', 'Рік занесення', 'Зона вирощування', 'Напрям використання', 'Висота рослин', 'Скоростиглість', 'Потенціал врожайності', 'Країна'],
+      ['Пшениця озима', 'Подолянка', 'Інститут фізіології рослин і генетики НАН України', 2003, 'С, Л, П', 'Хлібопекарський', 98, 'Середньостиглий', 8.5, 'Україна'],
+      ['Пшениця озима', 'Богдана', 'Інститут фізіології рослин і генетики НАН України', 2016, 'Л, П', 'Хлібопекарський', 94, 'Середньоранній', 9.2, 'Україна'],
+      ['Пшениця озима', 'Скаген', 'KWS Lochow GmbH', 2018, 'Л, П', 'Хлібопекарський', 92, 'Середньопізній', 10.1, 'Німеччина'],
+      ['Пшениця озима', 'Кубус', 'KWS Lochow GmbH', 2019, 'С, Л', 'Хлібопекарський', 89, 'Середньостиглий', 9.8, 'Німеччина'],
+      ['Пшениця озима', 'Мулан', 'Saatzucht Josef Breun GmbH', 2021, 'Л, П', 'Хлібопекарський', 86, 'Середньоранній', 10.4, 'Німеччина'],
+      ['Пшениця озима', 'Магістраль', 'Селекційно-генетичний інститут НААН', 2023, 'С, Л', 'Хлібопекарський', 95, 'Середньостиглий', 9.6, 'Україна'],
+      ['Пшениця озима', 'Альянс', 'ТОВ "Агро-Союз"', 2024, 'С, Л, П', 'Універсальний', 91, 'Середньоранній', 9.9, 'Україна'],
+      ['Пшениця озима', 'РЖТ Реформ', 'RAGT 2n', 2025, 'Л, П', 'Хлібопекарський', 88, 'Середньостиглий', 10.7, 'Франція'],
+      ['Пшениця озима', 'БНАУ Еліта', 'Білоцерківський національний аграрний університет', 2026, 'Л', 'Хлібопекарський', 93, 'Середньоранній', 10.2, 'Україна'],
+      ['Кукурудза звичайна', 'ДН Пивиха', 'ДУ Інститут зернових культур НААН', 2017, 'С, Л, П', 'Зерновий', 235, 'Ранньостиглий', 11.4, 'Україна'],
+      ['Кукурудза звичайна', 'ДКС 3972', 'Monsanto Technology LLC', 2020, 'С, Л', 'Зерновий', 250, 'Середньоранній', 14.2, 'США'],
+      ['Кукурудза звичайна', 'П9241', 'Pioneer Hi-Bred International', 2021, 'С, Л, П', 'Зерновий', 248, 'Середньостиглий', 14.8, 'США'],
+      ['Кукурудза звичайна', 'СИ Фотос', 'Syngenta Crop Protection AG', 2022, 'Л, П', 'Силосний', 265, 'Середньоранній', 13.9, 'Швейцарія'],
+      ['Кукурудза звичайна', 'Мас 24.Ц', 'Maisadour Semences', 2024, 'Л, П', 'Зерновий', 242, 'Ранньостиглий', 13.5, 'Франція'],
+      ['Кукурудза звичайна', 'ДБ Хотин', 'ДУ Інститут зернових культур НААН', 2025, 'С, Л, П', 'Зерновий', 238, 'Середньоранній', 12.8, 'Україна'],
+      ['Соняшник однорічний', 'Ясон', 'Інститут рослинництва ім. В.Я. Юр\'єва НААН', 2015, 'С, Л', 'Олійний', 168, 'Ранньостиглий', 3.8, 'Україна'],
+      ['Соняшник однорічний', 'НК Неома', 'Syngenta Crop Protection AG', 2018, 'С, Л', 'Олійний', 162, 'Середньоранній', 4.5, 'Швейцарія'],
+      ['Соняшник однорічний', 'П64ЛЕ25', 'Pioneer Hi-Bred International', 2020, 'С, Л', 'Олійний', 170, 'Середньостиглий', 4.7, 'США'],
+      ['Соняшник однорічний', 'Суміко', 'Syngenta Crop Protection AG', 2023, 'С, Л', 'Олійний', 158, 'Середньоранній', 4.6, 'Швейцарія'],
+      ['Соняшник однорічний', 'Агролідер Плюс', 'ТОВ "ВНІС"', 2026, 'С, Л', 'Олійний', 165, 'Ранньостиглий', 4.4, 'Україна'],
+      ['Ячмінь ярий', 'Святогор', 'Селекційно-генетичний інститут НААН', 2018, 'С, Л', 'Пивоварний', 78, 'Середньостиглий', 6.8, 'Україна'],
+      ['Ячмінь ярий', 'Себастьян', 'Sejet Plant Breeding', 2019, 'Л, П', 'Пивоварний', 74, 'Середньостиглий', 7.4, 'Данія'],
+      ['Ячмінь ярий', 'КВС Алісія', 'KWS Lochow GmbH', 2024, 'Л, П', 'Пивоварний', 76, 'Середньоранній', 7.9, 'Німеччина'],
+      ['Соя культурна', 'Аполло', 'ТОВ "Соєвий вік"', 2017, 'Л, П', 'Універсальний', 96, 'Ранньостиглий', 3.6, 'Україна'],
+      ['Соя культурна', 'Ментор', 'Euralis Semences', 2022, 'Л, П', 'Універсальний', 92, 'Середньоранній', 4.1, 'Франція'],
+      ['Ріпак озимий', 'Чорний велетень', 'ННЦ "Інститут землеробства НААН"', 2019, 'Л, П', 'Олійний', 154, 'Середньостиглий', 4.3, 'Україна'],
+      ['Ріпак озимий', 'Атора', 'Rapool-Ring GmbH', 2023, 'Л, П', 'Олійний', 148, 'Середньопізній', 5.2, 'Німеччина']
     ];
-    processData(demoRows, 'demo_registry_ukraine.xlsx');
+    processData(demoRows, 'demo_registry_2026.xlsx');
   }
 
-  // Події
-  const dz = $('dropzone');
-  $('btnPickFile').addEventListener('click', e => { e.stopPropagation(); $('fileInput').click(); });
-  dz.addEventListener('click', () => $('fileInput').click());
-  dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('dragover'); });
-  dz.addEventListener('dragleave', () => dz.classList.remove('dragover'));
-  dz.addEventListener('drop', e => {
-    e.preventDefault();
-    dz.classList.remove('dragover');
-    handleFile(e.dataTransfer?.files?.[0]);
+  // Прив'язка подій інтерфейсу
+  document.addEventListener('DOMContentLoaded', () => {
+    const dropzone = $('dropzone');
+    const fileInput = $('fileInput');
+
+    $('btnPickFile').addEventListener('click', e => {
+      e.stopPropagation();
+      fileInput.click();
+    });
+
+    $('btnDemoData').addEventListener('click', e => {
+      e.stopPropagation();
+      loadDemoData();
+    });
+
+    dropzone.addEventListener('click', () => fileInput.click());
+    dropzone.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        fileInput.click();
+      }
+    });
+
+    ['dragenter', 'dragover'].forEach(evt => {
+      dropzone.addEventListener(evt, e => {
+        e.preventDefault();
+        dropzone.classList.add('dragover');
+      });
+    });
+
+    ['dragleave', 'drop'].forEach(evt => {
+      dropzone.addEventListener(evt, e => {
+        e.preventDefault();
+        dropzone.classList.remove('dragover');
+      });
+    });
+
+    dropzone.addEventListener('drop', e => {
+      const file = e.dataTransfer?.files?.[0];
+      if (file) handleFile(file);
+    });
+
+    fileInput.addEventListener('change', e => {
+      const file = e.target.files?.[0];
+      if (file) handleFile(file);
+      fileInput.value = '';
+    });
+
+    $('btnReset').addEventListener('click', () => {
+      destroyAllCharts();
+      DATA = [];
+      SELECTED_CULTURE = 'all';
+      $('appWorkspace').classList.add('hidden');
+      $('statusBar').style.display = 'none';
+      $('welcomeSection').classList.remove('hidden');
+      $('btnToggleGuide').classList.add('hidden');
+      showError('');
+    });
+
+    $('btnToggleGuide').addEventListener('click', () => {
+      $('welcomeSection').classList.toggle('hidden');
+    });
+
+    $('globalCultureFilter').addEventListener('change', e => {
+      selectGlobalCulture(e.target.value);
+    });
+
+    $('globalYearsFilter').addEventListener('change', e => {
+      YEARS_WINDOW = e.target.value === 'all' ? 'all' : Number(e.target.value);
+      activateTab(ACTIVE_TAB);
+    });
+
+    $('btnPrintReport').addEventListener('click', printReport);
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => activateTab(btn.dataset.tab));
+    });
+
+    $('cultureSort').addEventListener('change', renderCultures);
+    $('varietySearchInput').addEventListener('input', renderSingleCultureVarieties);
+    $('varietyOriginFilter').addEventListener('change', renderSingleCultureVarieties);
+
+    $('origTypeFilter').addEventListener('change', renderOriginators);
+    $('origCultureFilter').addEventListener('change', e => {
+      selectGlobalCulture(e.target.value);
+    });
+
+    $('yearsCultureFilter').addEventListener('change', e => {
+      selectGlobalCulture(e.target.value);
+    });
+
+    $('traitsCultureFilter').addEventListener('change', e => {
+      selectGlobalCulture(e.target.value);
+    });
+
+    $('btnRunAiReport').addEventListener('click', () => runAiAnalysis());
+    $('btnAskAi').addEventListener('click', () => {
+      const q = $('aiCustomPrompt').value.trim();
+      runAiAnalysis(q);
+    });
   });
-  $('fileInput').addEventListener('change', e => handleFile(e.target.files?.[0]));
-  $('btnDemoData').addEventListener('click', e => { e.stopPropagation(); loadDemoData(); });
-
-  $('btnToggleGuide').addEventListener('click', () => {
-    $('welcomeSection').classList.toggle('hidden');
-  });
-
-  $('btnReset').addEventListener('click', () => {
-    DATA = [];
-    SELECTED_CULTURE = 'all';
-    destroyAllCharts();
-    $('fileInput').value = '';
-    $('statusBar').style.display = 'none';
-    $('appWorkspace').classList.add('hidden');
-    $('btnToggleGuide').classList.add('hidden');
-    $('welcomeSection').classList.remove('hidden');
-    showError('');
-  });
-
-  $('globalCultureFilter').addEventListener('change', e => setGlobalCulture(e.target.value));
-  $('globalYearsFilter').addEventListener('change', e => {
-    YEARS_WINDOW = e.target.value === 'all' ? 'all' : Number(e.target.value);
-    activateTab(ACTIVE_TAB);
-  });
-  $('btnPrintReport').addEventListener('click', printReport);
-
-  document.querySelectorAll('.tab-btn').forEach(btn => {
-    btn.addEventListener('click', () => activateTab(btn.dataset.tab));
-  });
-
-  $('cultureSort').addEventListener('change', renderCultures);
-  $('varietySearchInput').addEventListener('input', renderSingleCultureVarieties);
-  $('varietyOriginFilter').addEventListener('change', renderSingleCultureVarieties);
-  $('origTypeFilter').addEventListener('change', renderOriginators);
-  $('origCultureFilter').addEventListener('change', renderOriginators);
-  $('yearsCultureFilter').addEventListener('change', renderYears);
-  $('traitsCultureFilter').addEventListener('change', renderTraits);
-
-  $('btnRunAiReport').addEventListener('click', () => runClaudeAnalysis(''));
-  $('btnAskAi').addEventListener('click', () => runClaudeAnalysis($('aiCustomPrompt').value.trim()));
 })();
 </script>
 </body>
