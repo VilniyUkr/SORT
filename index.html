@@ -15,6 +15,7 @@
   <style>
     :root {
       --ua: #1D9E75;
+      --ua-hover: #178260;
       --foreign: #378ADD;
       --accent: #BA7517;
       --danger: #D94848;
@@ -24,7 +25,7 @@
       --text: #1F2937;
       --text-muted: #6B7280;
       --border: #E5E7EB;
-      --radius: 10px;
+      --radius: 12px;
       --shadow: 0 1px 3px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.04);
     }
 
@@ -48,6 +49,8 @@
       color: var(--text);
       line-height: 1.5;
       min-height: 100vh;
+      display: flex;
+      flex-direction: column;
     }
 
     header {
@@ -68,7 +71,7 @@
     }
 
     .brand i {
-      font-size: 1.75rem;
+      font-size: 1.85rem;
       color: var(--ua);
     }
 
@@ -82,10 +85,117 @@
       color: var(--text-muted);
     }
 
+    .header-actions {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.65rem;
+    }
+
     .container {
       max-width: 1360px;
+      width: 100%;
       margin: 0 auto;
       padding: 1.25rem;
+      flex: 1;
+    }
+
+    /* Початковий екран: Інструкція + Dropzone */
+    .welcome-grid {
+      display: grid;
+      grid-template-columns: 1.15fr 1fr;
+      gap: 1.25rem;
+      margin-bottom: 1.25rem;
+      align-items: stretch;
+    }
+
+    .guide-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.5rem;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+
+    .guide-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding: 0.25rem 0.65rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      background: rgba(29, 158, 117, 0.14);
+      color: var(--ua);
+      width: fit-content;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+
+    .guide-card h2 {
+      font-size: 1.12rem;
+      margin-top: 0.4rem;
+      margin-bottom: 0.35rem;
+    }
+
+    .guide-lead {
+      font-size: 0.88rem;
+      color: var(--text-muted);
+    }
+
+    .guide-steps {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 0.7rem;
+    }
+
+    .guide-step {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.75rem;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.75rem 0.9rem;
+    }
+
+    .step-num {
+      flex-shrink: 0;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: var(--ua);
+      color: #fff;
+      font-size: 0.8rem;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-top: 2px;
+    }
+
+    .step-content strong {
+      display: block;
+      font-size: 0.88rem;
+      margin-bottom: 0.15rem;
+    }
+
+    .step-content p {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+    }
+
+    .official-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.65rem;
+      padding-top: 0.5rem;
+      border-top: 1px solid var(--border);
     }
 
     /* Dropzone */
@@ -97,7 +207,11 @@
       text-align: center;
       transition: border-color 0.2s, background 0.2s;
       cursor: pointer;
-      margin-bottom: 1.25rem;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      box-shadow: var(--shadow);
     }
 
     .dropzone.dragover {
@@ -105,15 +219,15 @@
       background: rgba(29, 158, 117, 0.06);
     }
 
-    .dropzone i {
-      font-size: 2.5rem;
+    .dropzone > i {
+      font-size: 2.75rem;
       color: var(--ua);
       display: block;
-      margin-bottom: 0.5rem;
+      margin-bottom: 0.6rem;
     }
 
     .dropzone-actions {
-      margin-top: 1rem;
+      margin-top: 1.15rem;
       display: flex;
       justify-content: center;
       flex-wrap: wrap;
@@ -123,21 +237,25 @@
     .btn {
       display: inline-flex;
       align-items: center;
+      justify-content: center;
       gap: 0.4rem;
       padding: 0.55rem 1rem;
       border-radius: 8px;
       border: 1px solid var(--border);
       background: var(--surface);
       color: var(--text);
-      font-size: 0.88rem;
-      font-weight: 500;
+      font-size: 0.86rem;
+      font-weight: 600;
       cursor: pointer;
+      text-decoration: none;
       transition: opacity 0.15s, background 0.15s;
     }
 
     .btn:hover { background: var(--surface-alt); }
     .btn-primary { background: var(--ua); color: #fff; border-color: var(--ua); }
-    .btn-primary:hover { opacity: 0.92; background: var(--ua); }
+    .btn-primary:hover { background: var(--ua-hover); }
+    .btn-foreign { background: var(--foreign); color: #fff; border-color: var(--foreign); }
+    .btn-foreign:hover { opacity: 0.92; background: var(--foreign); }
     .btn-accent { background: var(--accent); color: #fff; border-color: var(--accent); }
     .btn-accent:hover { opacity: 0.92; background: var(--accent); }
 
@@ -153,6 +271,7 @@
       padding: 0.75rem 1rem;
       margin-bottom: 1rem;
       font-size: 0.88rem;
+      box-shadow: var(--shadow);
     }
 
     .error-box {
@@ -347,15 +466,22 @@
       margin-top: 1rem;
       font-size: 0.9rem;
       min-height: 120px;
+      border: 1px solid var(--border);
     }
 
     .hidden { display: none !important; }
 
     footer {
       text-align: center;
-      padding: 1.5rem;
+      padding: 1.25rem;
       font-size: 0.85rem;
       color: var(--text-muted);
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+    }
+
+    @media (max-width: 900px) {
+      .welcome-grid { grid-template-columns: 1fr; }
     }
 
     @media (max-width: 680px) {
@@ -374,36 +500,91 @@
       <p>БНАУ • Кафедра генетики, селекції та насінництва сільськогосподарських культур</p>
     </div>
   </div>
-  <div style="font-size:0.8rem; color:var(--text-muted);">
-    Обробка даних локально у браузері (SPA)
+  <div class="header-actions">
+    <a href="https://sops.gov.ua/derzavnij-reestr" target="_blank" rel="noopener noreferrer" class="btn btn-foreign" title="Перейти на офіційний сайт УІЕСР для завантаження актуального Реєстру сортів рослин">
+      <i class="ti ti-external-link"></i> Реєстр сортів (УІЕСР)
+    </a>
+    <button type="button" class="btn hidden" id="btnToggleGuide">
+      <i class="ti ti-info-circle"></i> Інструкція
+    </button>
   </div>
 </header>
 
 <main class="container">
   <div id="errorBox" class="error-box" role="alert"></div>
 
-  <section id="dropzone" class="dropzone" tabindex="0" aria-label="Завантаження файлу реєстру">
-    <i class="ti ti-file-spreadsheet"></i>
-    <strong>Перетягніть файл Державного реєстру (.xlsx, .xls, .csv) сюди</strong>
-    <p style="font-size:0.85rem; color:var(--text-muted); margin-top:0.25rem;">
-      Підтримуються файли до 50 МБ (UTF-8 / Windows-1251). Дані не передаються на зовнішні сервери.
-    </p>
-    <div class="dropzone-actions">
-      <button type="button" class="btn btn-primary" id="btnPickFile">
-        <i class="ti ti-upload"></i> Обрати файл
-      </button>
-      <button type="button" class="btn" id="btnDemoData">
-        <i class="ti ti-database"></i> Завантажити демо-дані
-      </button>
+  <!-- Початковий блок: Інструкція + Офіційне посилання + Зона завантаження файлу -->
+  <section id="welcomeSection" class="welcome-grid">
+    <!-- Інструкція користувача -->
+    <div class="guide-card">
+      <div>
+        <span class="guide-badge"><i class="ti ti-book"></i> Інструкція користувача</span>
+        <h2>Як розпочати роботу із системою АС ДРС</h2>
+        <p class="guide-lead">
+          Для проведення статистичного та селекційного аналізу необхідно завантажити офіційний файл Державного реєстру сортів рослин, придатних для поширення в Україні, та підвантажити його у цю систему.
+        </p>
+      </div>
+
+      <ol class="guide-steps">
+        <li class="guide-step">
+          <span class="step-num">1</span>
+          <div class="step-content">
+            <strong>Скачайте найактуальніший реєстр сортів рослин</strong>
+            <p>Перейдіть за посиланням нижче на офіційний вебпортал Українського інституту експертизи сортів рослин (УІЕСР) та завантажте актуальний файл реєстру у форматі <strong>.xlsx</strong>, <strong>.xls</strong> або <strong>.csv</strong>.</p>
+          </div>
+        </li>
+        <li class="guide-step">
+          <span class="step-num">2</span>
+          <div class="step-content">
+            <strong>Підвантажте файл реєстру у систему</strong>
+            <p>Перетягніть скачаний файл у поле праворуч або натисніть кнопку <em>«Обрати файл»</em> для його миттєвого зчитування.</p>
+          </div>
+        </li>
+        <li class="guide-step">
+          <span class="step-num">3</span>
+          <div class="step-content">
+            <strong>Виконуйте аналіз за 8 модулями</strong>
+            <p>Після підвантаження система автоматично сформує зведену статистику, діаграми по культурах, вітчизняній та зарубіжній селекції, оригінаторах, зонах і господарських ознаках.</p>
+          </div>
+        </li>
+      </ol>
+
+      <div class="official-links">
+        <a href="https://sops.gov.ua/derzavnij-reestr" target="_blank" rel="noopener noreferrer" class="btn btn-foreign">
+          <i class="ti ti-download"></i> Скачати актуальний Реєстр сортів (sops.gov.ua)
+        </a>
+        <a href="https://sort.sops.gov.ua/" target="_blank" rel="noopener noreferrer" class="btn">
+          <i class="ti ti-search"></i> ІДС «Сорт» (пошук по реєстру)
+        </a>
+      </div>
     </div>
-    <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" class="hidden">
+
+    <!-- Зона завантаження файлу -->
+    <div id="dropzone" class="dropzone" tabindex="0" aria-label="Завантаження файлу реєстру">
+      <i class="ti ti-file-spreadsheet"></i>
+      <strong>Перетягніть файл Державного реєстру (.xlsx, .xls, .csv) сюди</strong>
+      <p style="font-size:0.85rem; color:var(--text-muted); margin-top:0.35rem; max-width:420px;">
+        Підтримуються файли до 50 МБ (UTF-8 / Windows-1251). Усі обчислення виконуються локально у вашому браузері без передачі даних на сторонні сервери.
+      </p>
+      <div class="dropzone-actions">
+        <button type="button" class="btn btn-primary" id="btnPickFile">
+          <i class="ti ti-upload"></i> Обрати файл реєстру
+        </button>
+        <button type="button" class="btn" id="btnDemoData">
+          <i class="ti ti-database"></i> Завантажити демо-дані
+        </button>
+      </div>
+      <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" class="hidden">
+    </div>
   </section>
 
   <div id="statusBar" class="status-bar">
     <span id="statusText"></span>
-    <button type="button" class="btn" id="btnReset">
-      <i class="ti ti-refresh"></i> Завантажити інший файл
-    </button>
+    <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+      <button type="button" class="btn" id="btnReset">
+        <i class="ti ti-refresh"></i> Завантажити інший файл
+      </button>
+    </div>
   </div>
 
   <div id="appWorkspace" class="hidden">
@@ -633,7 +814,7 @@
 (() => {
   'use strict';
 
-  // Глобальний стан у пам'яті (без localStorage згідно з ТЗ п. 5.1)
+  // Глобальний стан у пам'яті (без localStorage)
   let DATA = [];
   let CURRENT_YEAR = new Date().getFullYear();
   const CHARTS = {};
@@ -645,7 +826,7 @@
     palette: ['#1D9E75', '#378ADD', '#BA7517', '#8B5CF6', '#EC4899', '#14B8A6', '#F59E0B', '#64748B']
   };
 
-  // Словник заголовків (ТЗ п. 3.1.2)
+  // Словник заголовків
   const HEADER_MAP = {
     culture: ['культура', 'crop', 'plant', 'вид'],
     variety: ['назва сорту', 'сорт', 'variety', 'name'],
@@ -659,7 +840,7 @@
     country: ['країна', 'country', 'походження', 'іноземний']
   };
 
-  // Словникові маркери класифікації оригінаторів (ТЗ п. 3.1.3)
+  // Словникові маркери класифікації оригінаторів
   const UA_STATE_MARKERS = ['інст', 'академі', 'університ', 'нпц', 'дсдс', 'селекційн', 'станці', 'центр', 'держ', 'нац', 'наук'];
   const UA_COMM_MARKERS = ['тов', 'пп', 'фоп', 'пат', 'ат', 'агро', 'сід', 'сорт', 'насін', 'ltd', 'inc', 'gmbh'];
 
@@ -686,7 +867,7 @@
     Object.keys(CHARTS).forEach(destroyChart);
   }
 
-  // Класифікатор типу оригінатора (ТЗ п. 3.1.3)
+  // Класифікатор типу оригінатора
   function classify(originatorName, countryRaw) {
     const name = String(originatorName || '').toLowerCase();
     const country = String(countryRaw || '').toLowerCase().trim();
@@ -705,7 +886,7 @@
     return hasLatin ? 'foreign' : 'ua_comm';
   }
 
-  // Парсинг та нормалізація даних (ТЗ п. 7.1)
+  // Парсинг та нормалізація даних
   function processData(rows, fileName) {
     showError('');
     if (!rows || rows.length < 2) {
@@ -772,7 +953,8 @@
     const maxYear = Math.max(...DATA.map(d => d.year));
     CURRENT_YEAR = maxYear || new Date().getFullYear();
 
-    $('dropzone').classList.add('hidden');
+    $('welcomeSection').classList.add('hidden');
+    $('btnToggleGuide').classList.remove('hidden');
     $('statusBar').style.display = 'flex';
     $('statusText').innerHTML = `<strong>${esc(fileName)}</strong> — завантажено <strong>${DATA.length.toLocaleString('uk-UA')}</strong> сортів (актуальний рік CY: ${CURRENT_YEAR})`;
     $('appWorkspace').classList.remove('hidden');
@@ -893,12 +1075,11 @@
 
     $('selectionMetrics').innerHTML = `
       <div class="metric-card"><div class="metric-label">Зарубіжних сортів</div><div class="metric-value" style="color:var(--foreign)">${fTotal}</div><div class="metric-sub">${pct(fTotal, total)}% від реєстру</div></div>
-      <div class="metric-card"><div class="metric-label">У ${CURRENT_YEAR} році (CY)</div><div class="metric-value">${fCy}</div><div class="metric-sub">Темп до ${CURRENT_YEAR - 1}: ${growth}%</div></div>
-      <div class="metric-card"><div class="metric-label">За 5 років</div><div class="metric-value">${f5}</div></div>
-      <div class="metric-card"><div class="metric-label">За 10 років</div><div class="metric-value">${f10}</div></div>
+      <div class="metric-card"><div class="metric-label">У ${CURRENT_YEAR} році (CY)</div><div class="metric-value">${fCy}</div><div class="metric-sub">Приріст до попереднього: ${growth}%</div></div>
+      <div class="metric-card"><div class="metric-label">За останні 5 років</div><div class="metric-value">${f5}</div><div class="metric-sub">${pct(f5, fTotal)}% іноземних</div></div>
+      <div class="metric-card"><div class="metric-label">За останні 10 років</div><div class="metric-value">${f10}</div><div class="metric-sub">${pct(f10, fTotal)}% іноземних</div></div>
     `;
 
-    // Топ-15 країн
     const countryMap = {};
     foreignData.forEach(d => { countryMap[d.country] = (countryMap[d.country] || 0) + 1; });
     const topCountries = Object.entries(countryMap).sort((a, b) => b[1] - a[1]).slice(0, 15);
@@ -907,49 +1088,42 @@
       type: 'bar',
       data: {
         labels: topCountries.map(x => x[0]),
-        datasets: [{ label: 'Сортів', data: topCountries.map(x => x[1]), backgroundColor: COLORS.foreign }]
+        datasets: [{ label: 'Кількість сортів', data: topCountries.map(x => x[1]), backgroundColor: COLORS.foreign }]
       },
       options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
     });
 
-    // Тренд 10 років
     const years = Array.from({length: 10}, (_, i) => CURRENT_YEAR - 9 + i);
-    const fYears = years.map(y => foreignData.filter(d => d.year === y).length);
-
     CHARTS.foreignTrend = new Chart($('chartForeignTrend'), {
       type: 'line',
       data: {
         labels: years,
         datasets: [{
           label: 'Зарубіжні сорти',
-          data: fYears,
+          data: years.map(y => foreignData.filter(d => d.year === y).length),
           borderColor: COLORS.foreign,
           backgroundColor: 'rgba(55, 138, 221, 0.15)',
           fill: true,
-          tension: 0.3
+          tension: 0.25
         }]
       },
-      options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } }
+      options: { responsive: true, maintainAspectRatio: false }
     });
 
-    // Таблиця по культурах
-    const cMap = {};
+    const cultTotal = {};
+    const cultFor = {};
     DATA.forEach(d => {
-      if (!cMap[d.culture]) cMap[d.culture] = { total: 0, foreign: 0 };
-      cMap[d.culture].total++;
-      if (d.isForeign) cMap[d.culture].foreign++;
+      cultTotal[d.culture] = (cultTotal[d.culture] || 0) + 1;
+      if (d.isForeign) cultFor[d.culture] = (cultFor[d.culture] || 0) + 1;
     });
 
-    const rows = Object.entries(cMap)
-      .filter(([, v]) => v.foreign > 0)
-      .sort((a, b) => b[1].foreign - a[1].foreign);
-
-    $('foreignCulturesBody').innerHTML = rows.map(([c, v]) => `
+    const cultRows = Object.keys(cultFor).sort((a, b) => cultFor[b] - cultFor[a]);
+    $('foreignCulturesBody').innerHTML = cultRows.map(c => `
       <tr>
         <td><strong>${esc(c)}</strong></td>
-        <td>${v.foreign}</td>
-        <td>${v.total}</td>
-        <td>${pct(v.foreign, v.total)}%</td>
+        <td>${cultFor[c]}</td>
+        <td>${cultTotal[c]}</td>
+        <td>${pct(cultFor[c], cultTotal[c])}%</td>
       </tr>
     `).join('');
   }
@@ -959,240 +1133,195 @@
     const typeFilter = $('origTypeFilter').value;
     const cultFilter = $('origCultureFilter').value;
 
-    const filtered = DATA.filter(d =>
-      (typeFilter === 'all' || d.origType === typeFilter) &&
-      (cultFilter === 'all' || d.culture === cultFilter)
-    );
-
-    const map = {};
-    filtered.forEach(d => {
-      if (!map[d.originator]) map[d.originator] = { name: d.originator, type: d.origType, count: 0 };
-      map[d.originator].count++;
+    const filtered = DATA.filter(d => {
+      if (typeFilter !== 'all' && d.origType !== typeFilter) return false;
+      if (cultFilter !== 'all' && d.culture !== cultFilter) return false;
+      return true;
     });
 
-    const top20 = Object.values(map).sort((a, b) => b.count - a.count).slice(0, 20);
-    const baseTotal = filtered.length || 1;
+    const map = new Map();
+    filtered.forEach(d => {
+      if (!map.has(d.originator)) {
+        map.set(d.originator, { name: d.originator, type: d.origType, count: 0 });
+      }
+      map.get(d.originator).count++;
+    });
 
-    const badgeMap = {
-      ua_state: '<span class="badge badge-state">Державна UA</span>',
-      ua_comm: '<span class="badge badge-comm">Комерційна UA</span>',
-      foreign: '<span class="badge badge-foreign">Зарубіжна</span>'
+    const sorted = [...map.values()].sort((a, b) => b.count - a.count).slice(0, 100);
+    const totalFiltered = filtered.length;
+
+    const badgeHtml = t => {
+      if (t === 'ua_state') return '<span class="badge badge-state">Державна UA</span>';
+      if (t === 'ua_comm') return '<span class="badge badge-comm">Комерційна UA</span>';
+      return '<span class="badge badge-foreign">Зарубіжна</span>';
     };
 
-    $('originatorsTableBody').innerHTML = top20.map((o, i) => {
-      const share = pct(o.count, baseTotal);
-      return `
-        <tr>
-          <td>${i + 1}</td>
-          <td><strong>${esc(o.name)}</strong></td>
-          <td>${badgeMap[o.type]}</td>
-          <td>${o.count}</td>
-          <td>
-            <div class="micro-bar-bg"><div class="micro-bar-fill" style="width:${Math.min(100, share * 2)}%; background:var(--accent)"></div></div>
-            ${share}%
-          </td>
-        </tr>
-      `;
-    }).join('') || '<tr><td colspan="5">Немає даних за обраними фільтрами.</td></tr>';
+    $('originatorsTableBody').innerHTML = sorted.map((o, i) => `
+      <tr>
+        <td>${i + 1}</td>
+        <td><strong>${esc(o.name)}</strong></td>
+        <td>${badgeHtml(o.type)}</td>
+        <td>${o.count}</td>
+        <td>${pct(o.count, totalFiltered)}%</td>
+      </tr>
+    `).join('');
   }
 
-  // M5: Тенденції реєстрації (ТЗ п. 6.1)
+  // M5: Динаміка за роками
   function renderYears() {
     destroyAllCharts();
-    const cult = $('yearsCultureFilter').value;
-    const subset = cult === 'all' ? DATA : DATA.filter(d => d.culture === cult);
+    const cultFilter = $('yearsCultureFilter').value;
+    const sub = cultFilter === 'all' ? DATA : DATA.filter(d => d.culture === cultFilter);
 
-    const sCY = subset.filter(d => d.year === CURRENT_YEAR).length;
-    let sumPrev5 = 0;
-    for (let i = 1; i <= 5; i++) {
-      sumPrev5 += subset.filter(d => d.year === CURRENT_YEAR - i).length;
-    }
-    const avg5 = sumPrev5 / 5;
-    const y5 = subset.filter(d => d.year > CURRENT_YEAR - 5).length;
-    const y10 = subset.filter(d => d.year > CURRENT_YEAR - 10).length;
-
-    let trendBadge = '<span class="badge badge-stable">Стабільно</span>';
-    let tVal = avg5 > 0 ? (sCY / avg5) * 100 : 100;
-    if (tVal > 110) trendBadge = '<span class="badge badge-up">Зростання</span>';
-    else if (tVal < 90) trendBadge = '<span class="badge badge-down">Спадання</span>';
+    const cy = sub.filter(d => d.year === CURRENT_YEAR).length;
+    const prev = sub.filter(d => d.year === CURRENT_YEAR - 1).length;
+    const y5 = sub.filter(d => d.year > CURRENT_YEAR - 5).length;
+    const y10 = sub.filter(d => d.year > CURRENT_YEAR - 10).length;
 
     $('yearsMetrics').innerHTML = `
-      <div class="metric-card"><div class="metric-label">У ${CURRENT_YEAR} (CY)</div><div class="metric-value">${sCY}</div><div class="metric-sub">${trendBadge} (${tVal.toFixed(0)}%)</div></div>
-      <div class="metric-card"><div class="metric-label">Середнє за 5 р. (AVG₅)</div><div class="metric-value">${avg5.toFixed(1)}</div><div class="metric-sub">сортів / рік</div></div>
-      <div class="metric-card"><div class="metric-label">За 5 років</div><div class="metric-value">${y5}</div></div>
-      <div class="metric-card"><div class="metric-label">За 10 років</div><div class="metric-value">${y10}</div></div>
+      <div class="metric-card"><div class="metric-label">Усього у вибірці</div><div class="metric-value">${sub.length}</div></div>
+      <div class="metric-card"><div class="metric-label">${CURRENT_YEAR} рік (CY)</div><div class="metric-value" style="color:var(--ua)">${cy}</div><div class="metric-sub">Попередній рік: ${prev}</div></div>
+      <div class="metric-card"><div class="metric-label">За останні 5 років</div><div class="metric-value">${y5}</div></div>
+      <div class="metric-card"><div class="metric-label">За останні 10 років</div><div class="metric-value">${y10}</div></div>
     `;
 
     const years = Array.from({length: 10}, (_, i) => CURRENT_YEAR - 9 + i);
-    const uaSeries = years.map(y => subset.filter(d => d.year === y && !d.isForeign).length);
-    const forSeries = years.map(y => subset.filter(d => d.year === y && d.isForeign).length);
-
     CHARTS.yearsCompare = new Chart($('chartYearsCompare'), {
       type: 'line',
       data: {
         labels: years,
         datasets: [
-          { label: 'Вітчизняні (UA)', data: uaSeries, borderColor: COLORS.ua, backgroundColor: 'rgba(29,158,117,0.12)', fill: true, tension: 0.3 },
-          { label: 'Зарубіжні', data: forSeries, borderColor: COLORS.foreign, backgroundColor: 'rgba(55,138,221,0.12)', fill: true, tension: 0.3 }
+          { label: 'Вітчизняна селекція (UA)', data: years.map(y => sub.filter(d => d.year === y && !d.isForeign).length), borderColor: COLORS.ua, tension: 0.25 },
+          { label: 'Зарубіжна селекція', data: years.map(y => sub.filter(d => d.year === y && d.isForeign).length), borderColor: COLORS.foreign, tension: 0.25 }
         ]
       },
-      options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } }
+      options: { responsive: true, maintainAspectRatio: false }
     });
   }
 
-  // M6: Зональний аналіз (ТЗ п. 6.3)
+  // M6: Зони та напрями використання
   function renderZones() {
     destroyAllCharts();
-    const withZones = DATA.filter(d => d.zonesCount > 0);
-    const z1 = withZones.filter(d => d.zonesCount === 1).length;
-    const z2 = withZones.filter(d => d.zonesCount === 2).length;
-    const z3 = withZones.filter(d => d.zonesCount === 3).length;
-    const z4 = withZones.filter(d => d.zonesCount >= 4).length;
-    const totZ = withZones.length || 1;
+    const z1 = DATA.filter(d => d.zonesCount === 1).length;
+    const z2 = DATA.filter(d => d.zonesCount === 2).length;
+    const z3 = DATA.filter(d => d.zonesCount >= 3).length;
+    const z0 = DATA.filter(d => d.zonesCount === 0).length;
 
     $('zonesMetrics').innerHTML = `
-      <div class="metric-card"><div class="metric-label">1 зона</div><div class="metric-value">${z1}</div><div class="metric-sub">${pct(z1, totZ)}%</div></div>
-      <div class="metric-card"><div class="metric-label">2 зони</div><div class="metric-value">${z2}</div><div class="metric-sub">${pct(z2, totZ)}%</div></div>
-      <div class="metric-card"><div class="metric-label">3 зони</div><div class="metric-value">${z3}</div><div class="metric-sub">${pct(z3, totZ)}%</div></div>
-      <div class="metric-card"><div class="metric-label">≥ 4 зон</div><div class="metric-value">${z4}</div><div class="metric-sub">${pct(z4, totZ)}%</div></div>
+      <div class="metric-card"><div class="metric-label">1 зона (вузькоспеціалізовані)</div><div class="metric-value">${z1}</div><div class="metric-sub">${pct(z1, DATA.length)}%</div></div>
+      <div class="metric-card"><div class="metric-label">2 зони (пластичні)</div><div class="metric-value" style="color:var(--foreign)">${z2}</div><div class="metric-sub">${pct(z2, DATA.length)}%</div></div>
+      <div class="metric-card"><div class="metric-label">3+ зони (універсальні)</div><div class="metric-value" style="color:var(--ua)">${z3}</div><div class="metric-sub">${pct(z3, DATA.length)}%</div></div>
+      <div class="metric-card"><div class="metric-label">Не вказано / захищений ґрунт</div><div class="metric-value">${z0}</div></div>
     `;
 
     CHARTS.zonesBar = new Chart($('chartZonesBar'), {
       type: 'bar',
       data: {
-        labels: ['1 зона', '2 зони', '3 зони', '≥ 4 зон'],
-        datasets: [{ label: 'Кількість сортів', data: [z1, z2, z3, z4], backgroundColor: COLORS.ua }]
+        labels: ['1 зона', '2 зони', '3 і більше зон', 'Не вказано'],
+        datasets: [{ label: 'Кількість сортів', data: [z1, z2, z3, z0], backgroundColor: [COLORS.accent, COLORS.foreign, COLORS.ua, '#94A3B8'] }]
       },
-      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
     });
 
     const useMap = {};
-    DATA.filter(d => d.use).forEach(d => { useMap[d.use] = (useMap[d.use] || 0) + 1; });
-    const useEntries = Object.entries(useMap).sort((a, b) => b[1] - a[1]).slice(0, 8);
+    DATA.forEach(d => {
+      const u = d.use || 'Не вказано';
+      useMap[u] = (useMap[u] || 0) + 1;
+    });
+    const topUse = Object.entries(useMap).sort((a, b) => b[1] - a[1]).slice(0, 8);
 
     CHARTS.usePie = new Chart($('chartUsePie'), {
       type: 'pie',
       data: {
-        labels: useEntries.length ? useEntries.map(x => x[0]) : ['Дані відсутні'],
-        datasets: [{ data: useEntries.length ? useEntries.map(x => x[1]) : [1], backgroundColor: COLORS.palette }]
+        labels: topUse.map(x => x[0]),
+        datasets: [{ data: topUse.map(x => x[1]), backgroundColor: COLORS.palette }]
       },
       options: { responsive: true, maintainAspectRatio: false }
     });
   }
 
-  // M7: Аналіз сортових ознак (ТЗ п. 3.2.7, 6.4)
+  // M7: Господарсько цінні ознаки
   function renderTraits() {
     destroyAllCharts();
-    const cult = $('traitsCultureFilter').value;
-    const subset = cult === 'all' ? DATA : DATA.filter(d => d.culture === cult);
+    const cultFilter = $('traitsCultureFilter').value;
+    const sub = cultFilter === 'all' ? DATA : DATA.filter(d => d.culture === cultFilter);
 
-    // Висота рослин по класах
-    const bins = ['60–80', '80–100', '100–120', '120–140', '140–160', '160–180', '180–200', '>200'];
-    const counts = new Array(8).fill(0);
-    subset.forEach(d => {
-      if (d.height === null) return;
-      if (d.height >= 60 && d.height < 80) counts[0]++;
-      else if (d.height >= 80 && d.height < 100) counts[1]++;
-      else if (d.height >= 100 && d.height < 120) counts[2]++;
-      else if (d.height >= 120 && d.height < 140) counts[3]++;
-      else if (d.height >= 140 && d.height < 160) counts[4]++;
-      else if (d.height >= 160 && d.height < 180) counts[5]++;
-      else if (d.height >= 180 && d.height <= 200) counts[6]++;
-      else if (d.height > 200) counts[7]++;
-    });
+    const heights = sub.map(d => d.height).filter(v => v !== null && v > 0);
+    const bins = ['< 60 см', '60–89 см', '90–119 см', '120–149 см', '150+ см'];
+    const binCounts = [
+      heights.filter(h => h < 60).length,
+      heights.filter(h => h >= 60 && h < 90).length,
+      heights.filter(h => h >= 90 && h < 120).length,
+      heights.filter(h => h >= 120 && h < 150).length,
+      heights.filter(h => h >= 150).length
+    ];
 
     CHARTS.heightHist = new Chart($('chartHeightHist'), {
       type: 'bar',
-      data: { labels: bins, datasets: [{ label: 'Сортів', data: counts, backgroundColor: COLORS.accent }] },
-      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
+      data: {
+        labels: bins,
+        datasets: [{ label: 'Кількість сортів', data: binCounts, backgroundColor: COLORS.ua }]
+      },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
     });
 
-    // Скоростиглість
     const matMap = {};
-    subset.filter(d => d.maturity).forEach(d => { matMap[d.maturity] = (matMap[d.maturity] || 0) + 1; });
-    const matEntries = Object.entries(matMap).sort((a, b) => b[1] - a[1]);
+    sub.forEach(d => {
+      const m = d.maturity || 'Не вказано';
+      matMap[m] = (matMap[m] || 0) + 1;
+    });
+    const topMat = Object.entries(matMap).sort((a, b) => b[1] - a[1]).slice(0, 8);
 
     CHARTS.maturityPie = new Chart($('chartMaturityPie'), {
       type: 'doughnut',
       data: {
-        labels: matEntries.length ? matEntries.map(x => x[0]) : ['Дані відсутні'],
-        datasets: [{ data: matEntries.length ? matEntries.map(x => x[1]) : [1], backgroundColor: COLORS.palette }]
+        labels: topMat.map(x => x[0]),
+        datasets: [{ data: topMat.map(x => x[1]), backgroundColor: COLORS.palette }]
       },
       options: { responsive: true, maintainAspectRatio: false }
     });
 
-    // Генетичний потенціал по роках
-    const gpByYear = {};
-    subset.filter(d => d.genPot !== null).forEach(d => {
-      if (!gpByYear[d.year]) gpByYear[d.year] = { sum: 0, n: 0 };
-      gpByYear[d.year].sum += d.genPot;
-      gpByYear[d.year].n++;
+    const years = Array.from({length: 10}, (_, i) => CURRENT_YEAR - 9 + i);
+    const avgYields = years.map(y => {
+      const vals = sub.filter(d => d.year === y && d.genPot !== null).map(d => d.genPot);
+      return vals.length ? +(vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(2) : null;
     });
-
-    const gpYears = Object.keys(gpByYear).map(Number).sort((a, b) => a - b);
-    const gpAvg = gpYears.map(y => +(gpByYear[y].sum / gpByYear[y].n).toFixed(2));
 
     CHARTS.genPotLine = new Chart($('chartGenPotLine'), {
       type: 'line',
       data: {
-        labels: gpYears,
+        labels: years,
         datasets: [{
-          label: 'Середній генетичний потенціал',
-          data: gpAvg,
-          borderColor: COLORS.ua,
-          backgroundColor: 'rgba(29, 158, 117, 0.15)',
-          fill: true,
-          tension: 0.25
+          label: 'Середній потенціал врожайності (т/га або ц/га)',
+          data: avgYields,
+          borderColor: COLORS.accent,
+          tension: 0.25,
+          spanGaps: true
         }]
       },
       options: { responsive: true, maintainAspectRatio: false }
     });
   }
 
-  // M8: Агрегування статистик та виклик Claude API (ТЗ п. 3.2.8, 7.1)
-  function buildSummary() {
-    const total = DATA.length;
-    const ua = DATA.filter(d => !d.isForeign).length;
-    const foreign = total - ua;
-    const cy = DATA.filter(d => d.year === CURRENT_YEAR).length;
-    const y5 = DATA.filter(d => d.year > CURRENT_YEAR - 5).length;
-
-    const cMap = {};
-    DATA.forEach(d => { cMap[d.culture] = (cMap[d.culture] || 0) + 1; });
-    const topCultures = Object.entries(cMap).sort((a, b) => b[1] - a[1]).slice(0, 10);
-
-    const oMap = {};
-    DATA.forEach(d => { oMap[d.originator] = (oMap[d.originator] || 0) + 1; });
-    const topOrigs = Object.entries(oMap).sort((a, b) => b[1] - a[1]).slice(0, 10);
-
-    return JSON.stringify({
-      totalVarieties: total,
-      currentYear: CURRENT_YEAR,
-      registeredCY: cy,
-      registeredLast5Years: y5,
-      ukrainianSelection: { count: ua, percent: pct(ua, total) },
-      foreignSelection: { count: foreign, percent: pct(foreign, total) },
-      topCultures,
-      topOriginators: topOrigs
-    }, null, 2);
-  }
-
-  async function runAI(customQuestion = '') {
+  // M8: AI-аналіз (Claude API)
+  async function runClaudeAnalysis(customQuestion) {
     const apiKey = $('aiApiKey').value.trim();
-    const endpoint = $('aiEndpoint').value.trim() || 'https://api.anthropic.com/v1/messages';
-    const out = $('aiOutput');
+    const endpoint = $('aiEndpoint').value.trim();
+    const output = $('aiOutput');
 
     if (!apiKey) {
-      out.textContent = 'Введіть Anthropic API Key для запуску AI-аналізу.';
+      output.textContent = 'Будь ласка, введіть Anthropic API Key у поле вище.';
       return;
     }
 
-    const summary = buildSummary();
+    const total = DATA.length;
+    const ua = DATA.filter(d => !d.isForeign).length;
+    const summary = `Усього сортів у вибірці: ${total}. Вітчизняна селекція: ${ua} (${pct(ua, total)}%), зарубіжна: ${total - ua} (${pct(total - ua, total)}%). Актуальний рік: ${CURRENT_YEAR}.`;
     const prompt = customQuestion
-      ? `На основі агрегованих даних Державного реєстру сортів рослин України:\n${summary}\n\nДай науково-обґрунтовану відповідь українською мовою на запитання: ${customQuestion}`
-      : `На основі агрегованих даних Державного реєстру сортів рослин України:\n${summary}\n\nСформуй структурований науковий аналітичний звіт українською мовою (не менше 300 слів) за розділами: 1) Загальний огляд; 2) Тенденції реєстрації; 3) Аналіз іноземної селекції; 4) Ключові оригінатори; 5) Висновки та перспективи.`;
+      ? `${summary}\nЗапитання дослідника: ${customQuestion}`
+      : `${summary}\nСформуй структурований науковий висновок щодо стану та тенденцій селекції сортів рослин в Україні (3–4 абзаци).`;
 
-    out.textContent = 'Генерування аналітичного висновку... Зачекайте 5–30 секунд.';
+    output.textContent = 'Формування аналітичного звіту...';
 
     try {
       const res = await fetch(endpoint, {
@@ -1205,24 +1334,19 @@
         },
         body: JSON.stringify({
           model: 'claude-3-5-sonnet-20241022',
-          max_tokens: 1500,
+          max_tokens: 1024,
           messages: [{ role: 'user', content: prompt }]
         })
       });
-
-      if (!res.ok) {
-        const errText = await res.text();
-        throw new Error(`HTTP ${res.status}: ${errText}`);
-      }
-
       const json = await res.json();
-      out.textContent = json.content?.[0]?.text || 'Порожня відповідь від API.';
+      if (!res.ok) throw new Error(json?.error?.message || `HTTP ${res.status}`);
+      output.textContent = json.content?.[0]?.text || 'Відповідь отримано, але текст порожній.';
     } catch (err) {
-      out.textContent = `Помилка звернення до AI API: ${err.message}\n\nПорада: переконайтеся у правильності API-ключа або використайте проксі-сервер.`;
+      output.textContent = `Помилка запиту до API: ${err.message}`;
     }
   }
 
-  // Навігація по вкладках
+  // Перемикання вкладок
   function activateTab(tabName) {
     document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabName));
     document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === `tab-${tabName}`));
@@ -1236,83 +1360,74 @@
     else if (tabName === 'traits') renderTraits();
   }
 
-  // Читання файлу (ТЗ п. 7.2)
+  // Читання файлу
   function handleFile(file) {
     if (!file) return;
     if (file.size > 50 * 1024 * 1024) {
-      showError('Розмір файлу перевищує допустимий ліміт 50 МБ.');
+      showError('Розмір файлу перевищує 50 МБ.');
       return;
     }
-
     const reader = new FileReader();
     reader.onload = e => {
       try {
-        const wb = XLSX.read(e.target.result, { type: 'binary' });
-        const firstSheet = wb.Sheets[wb.SheetNames[0]];
-        const rows = XLSX.utils.sheet_to_json(firstSheet, { header: 1, defval: '' });
+        const wb = XLSX.read(e.target.result, { type: 'array' });
+        const sheet = wb.Sheets[wb.SheetNames[0]];
+        const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
         processData(rows, file.name);
       } catch (err) {
-        showError('Помилка читання файлу: ' + err.message);
+        showError(`Помилка читання файлу: ${err.message}`);
       }
     };
-    reader.readAsBinaryString(file);
+    reader.readAsArrayBuffer(file);
   }
 
-  // Генератор демо-даних для швидкого тестування на GitHub Pages
+  // Демо-дані для швидкого ознайомлення
   function loadDemoData() {
-    const cultures = ['Пшениця озима', 'Кукурудза', 'Соняшник', 'Соя', 'Ячмінь ярий', 'Ріпак озимий'];
-    const origs = [
-      ['Інститут фізіології рослин і генетики НААН', 'Україна'],
-      ['Миронівський інститут пшениці ім. В.М. Ремесла', 'Україна'],
-      ['Білоцерківська ДСДС', 'Україна'],
-      ['ТОВ «Агро-Насіння»', 'Україна'],
-      ['ПП «Сорт-Сервіс»', 'Україна'],
-      ['Limagrain Europe', 'Франція'],
-      ['KWS Saat SE', 'Німеччина'],
-      ['Syngenta Crop Protection', 'Швейцарія'],
-      ['Corteva Agriscience', 'США'],
-      ['RAGT Semences', 'Франція']
+    const demoRows = [
+      ['Культура', 'Назва сорту', 'Оригінатор', 'Країна', 'Рік занесення', 'Зона вирощування', 'Напрям використання', 'Висота рослин', 'Скоростиглість', 'Потенціал врожайності'],
+      ['Пшениця озима', 'Подолянка', 'Інститут фізіології рослин і генетики НААН', 'Україна', 2003, 'С, Л, П', 'Хлібопекарський', 98, 'Середньоранній', 9.2],
+      ['Пшениця озима', 'Богдана', 'Інститут фізіології рослин і генетики НААН', 'Україна', 2006, 'С, Л, П', 'Цінний', 102, 'Середньостиглий', 9.8],
+      ['Пшениця озима', 'Кубус', 'KWS Lochow GmbH', 'Німеччина', 2018, 'Л, П', 'Хлібопекарський', 88, 'Середньостиглий', 10.4],
+      ['Пшениця озима', 'РЖТ Реформ', 'RAGT 2n', 'Франція', 2021, 'Л, П', 'Хлібопекарський', 85, 'Середньопізній', 10.8],
+      ['Кукурудза', 'ДН Пивиха', 'ДУ Інститут зернових культур НААН', 'Україна', 2019, 'С, Л, П', 'Зерновий', 235, 'Ранньостиглий', 12.5],
+      ['Кукурудза', 'ДКС 3972', 'Monsanto Technology LLC', 'США', 2022, 'С, Л', 'Зерновий', 250, 'Середньоранній', 14.2],
+      ['Кукурудза', 'П8816', 'Pioneer Hi-Bred International', 'США', 2024, 'С, Л, П', 'Зерновий', 245, 'Середньоранній', 14.6],
+      ['Соняшник', 'Ясон', 'Інститут рослинництва ім. В.Я. Юр’єва НААН', 'Україна', 2007, 'С, Л', 'Олійний', 175, 'Ранньостиглий', 4.1],
+      ['Соняшник', 'НК Неома', 'Syngenta Crop Protection AG', 'Швейцарія', 2020, 'С, Л', 'Олійний', 165, 'Середньоранній', 4.8],
+      ['Соя', 'Аполло', 'ТОВ «Науково-дослідний інститут сої»', 'Україна', 2017, 'Л, П', 'Зерновий', 92, 'Ранньостиглий', 3.9],
+      ['Соя', 'Ментор', 'Saatbau Linz eGen', 'Австрія', 2023, 'Л, П', 'Зерновий', 89, 'Середньоранній', 4.3],
+      ['Ячмінь ярий', 'Святогор', 'Селекційно-генетичний інститут НААН', 'Україна', 2025, 'С, Л', 'Зерновий', 78, 'Середньоранній', 7.6],
+      ['Ріпак озимий', 'Атора', 'NPZ Lembke KG', 'Німеччина', 2026, 'Л, П', 'Олійний', 155, 'Середньостиглий', 5.4]
     ];
-    const zones = ['Степ', 'Лісостеп', 'Полісся', 'Степ, Лісостеп', 'Степ, Лісостеп, Полісся', 'Степ, Лісостеп, Полісся, Передкарпаття'];
-    const uses = ['Зерновий', 'Олійний', 'Кормовий', 'Універсальний', 'Продовольчий'];
-    const mats = ['Ранньостиглий', 'Середньоранній', 'Середньостиглий', 'Середньопізній'];
-
-    const rows = [['Культура', 'Назва сорту', 'Оригінатор', 'Рік реєстрації', 'Країна', 'Зона вирощування', 'Напрям використання', 'Висота рослин', 'Скоростиглість', 'Генетичний потенціал']];
-    for (let i = 1; i <= 450; i++) {
-      const c = cultures[i % cultures.length];
-      const [o, cntr] = origs[Math.floor(Math.random() * origs.length)];
-      const yr = 2017 + Math.floor(Math.random() * 10);
-      const z = zones[Math.floor(Math.random() * zones.length)];
-      const u = uses[Math.floor(Math.random() * uses.length)];
-      const h = 75 + Math.floor(Math.random() * 140);
-      const m = mats[Math.floor(Math.random() * mats.length)];
-      const gp = +(4.5 + (yr - 2017) * 0.25 + Math.random() * 3).toFixed(1);
-      rows.push([c, `Сорт-${i}`, o, yr, cntr, z, u, h, m, gp]);
-    }
-    processData(rows, 'demo_registry_2026.xlsx');
+    processData(demoRows, 'demo_registry_ukraine.xlsx');
   }
 
-  // Прив'язка подій
-  $('btnPickFile').addEventListener('click', () => $('fileInput').click());
-  $('btnDemoData').addEventListener('click', loadDemoData);
-  $('fileInput').addEventListener('change', e => handleFile(e.target.files[0]));
-
+  // Події
   const dz = $('dropzone');
+  $('btnPickFile').addEventListener('click', e => { e.stopPropagation(); $('fileInput').click(); });
+  dz.addEventListener('click', () => $('fileInput').click());
   dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('dragover'); });
   dz.addEventListener('dragleave', () => dz.classList.remove('dragover'));
   dz.addEventListener('drop', e => {
     e.preventDefault();
     dz.classList.remove('dragover');
-    handleFile(e.dataTransfer.files[0]);
+    handleFile(e.dataTransfer?.files?.[0]);
+  });
+  $('fileInput').addEventListener('change', e => handleFile(e.target.files?.[0]));
+  $('btnDemoData').addEventListener('click', e => { e.stopPropagation(); loadDemoData(); });
+
+  $('btnToggleGuide').addEventListener('click', () => {
+    $('welcomeSection').classList.toggle('hidden');
   });
 
   $('btnReset').addEventListener('click', () => {
     DATA = [];
     destroyAllCharts();
     $('fileInput').value = '';
-    $('appWorkspace').classList.add('hidden');
     $('statusBar').style.display = 'none';
-    $('dropzone').classList.remove('hidden');
+    $('appWorkspace').classList.add('hidden');
+    $('btnToggleGuide').classList.add('hidden');
+    $('welcomeSection').classList.remove('hidden');
     showError('');
   });
 
@@ -1325,8 +1440,9 @@
   $('origCultureFilter').addEventListener('change', renderOriginators);
   $('yearsCultureFilter').addEventListener('change', renderYears);
   $('traitsCultureFilter').addEventListener('change', renderTraits);
-  $('btnRunAiReport').addEventListener('click', () => runAI());
-  $('btnAskAi').addEventListener('click', () => runAI($('aiCustomPrompt').value.trim()));
+
+  $('btnRunAiReport').addEventListener('click', () => runClaudeAnalysis(''));
+  $('btnAskAi').addEventListener('click', () => runClaudeAnalysis($('aiCustomPrompt').value.trim()));
 })();
 </script>
 </body>
