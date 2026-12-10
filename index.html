@@ -488,6 +488,35 @@
       .charts-grid { grid-template-columns: 1fr; }
       header { padding: 0.85rem 1rem; }
     }
+
+    /* Стилі для друку звіту по реєстру або окремій культурі */
+    .print-header { display: none; }
+    @media print {
+      @page { size: A4 portrait; margin: 12mm; }
+      body { background: #fff !important; color: #000 !important; font-size: 10pt; }
+      header, #welcomeSection, #statusBar, .tabs, .controls, .no-print, footer {
+        display: none !important;
+      }
+      .container { max-width: 100%; padding: 0; margin: 0; }
+      .print-header {
+        display: block !important;
+        border-bottom: 2px solid #1D9E75;
+        padding-bottom: 8px;
+        margin-bottom: 14px;
+      }
+      .print-header h2 { font-size: 13pt; margin-bottom: 2px; color: #000; }
+      .print-header p { font-size: 9pt; color: #333; }
+      .card, .metric-card {
+        box-shadow: none !important;
+        border: 1px solid #cbd5e1 !important;
+        break-inside: avoid;
+      }
+      .charts-grid { grid-template-columns: 1fr 1fr; gap: 10px; }
+      .chart-wrap { height: 220px !important; }
+      table { font-size: 8.5pt; }
+      th, td { padding: 4px 6px; border: 1px solid #cbd5e1; }
+      tr { break-inside: avoid; }
+    }
   </style>
 </head>
 <body>
@@ -511,6 +540,11 @@
 </header>
 
 <main class="container">
+  <div id="printHeader" class="print-header">
+    <h2>АС ДРС — Аналітичний звіт по Державному реєстру сортів рослин України</h2>
+    <p id="printMeta"></p>
+  </div>
+
   <div id="errorBox" class="error-box" role="alert"></div>
 
   <!-- Початковий блок: Інструкція + Офіційне посилання + Зона завантаження файлу -->
@@ -580,7 +614,14 @@
 
   <div id="statusBar" class="status-bar">
     <span id="statusText"></span>
-    <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+    <div style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
+      <label for="globalCultureFilter" style="font-weight:600; font-size:0.84rem; display:inline-flex; align-items:center; gap:0.3rem;">
+        <i class="ti ti-leaf" style="color:var(--ua);"></i> Культура:
+      </label>
+      <select id="globalCultureFilter" style="min-width:210px; font-weight:600;"></select>
+      <button type="button" class="btn btn-primary" id="btnPrintReport">
+        <i class="ti ti-printer"></i> Друкувати
+      </button>
       <button type="button" class="btn" id="btnReset">
         <i class="ti ti-refresh"></i> Завантажити інший файл
       </button>
@@ -590,7 +631,7 @@
   <div id="appWorkspace" class="hidden">
     <nav class="tabs" role="tablist">
       <button class="tab-btn active" data-tab="overview" role="tab"><i class="ti ti-dashboard"></i> Огляд</button>
-      <button class="tab-btn" data-tab="cultures" role="tab"><i class="ti ti-leaf"></i> Культури</button>
+      <button class="tab-btn" data-tab="cultures" role="tab"><i class="ti ti-leaf"></i> Культури / Сорти</button>
       <button class="tab-btn" data-tab="selection" role="tab"><i class="ti ti-world"></i> Селекція</button>
       <button class="tab-btn" data-tab="originators" role="tab"><i class="ti ti-building"></i> Оригінатори</button>
       <button class="tab-btn" data-tab="years" role="tab"><i class="ti ti-chart-line"></i> Динаміка</button>
@@ -600,27 +641,9 @@
     </nav>
 
     <!-- M1: ОГЛЯД -->
-    <section id="tab-overview" class="tab-panel active">
-      <div id="overviewMetrics" class="metrics-grid"></div>
-      <div class="charts-grid">
-        <div class="card">
-          <h3><i class="ti ti-chart-bar"></i> Динаміка реєстрації за останні 10 років (UA / Зарубіжні)</h3>
-          <div class="chart-wrap">
-            <canvas id="chartOverviewYears" role="img" aria-label="Стовпчаста діаграма динаміки реєстрації за 10 років"></canvas>
-          </div>
-        </div>
-        <div class="card">
-          <h3><i class="ti ti-chart-pie"></i> Співвідношення вітчизняної та зарубіжної селекції</h3>
-          <div class="chart-wrap">
-            <canvas id="chartOverviewOrigin" role="img" aria-label="Кругова діаграма співвідношення селекції"></canvas>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- M2: КУЛЬТУРИ -->
+    <!-- M2: КУЛЬТУРИ / ПЕРЕЛІК СОРТІВ ОБРАНОЇ КУЛЬТУРИ -->
     <section id="tab-cultures" class="tab-panel">
-      <div class="card">
+      <div id="allCulturesCard" class="card">
         <div class="controls">
           <label for="cultureSort"><strong>Сортування:</strong></label>
           <select id="cultureSort">
@@ -646,6 +669,34 @@
               </tr>
             </thead>
             <tbody id="culturesTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="singleCultureVarietiesCard" class="card hidden">
+        <h3><i class="ti ti-list-details"></i> Перелік сортів обраної культури: <span id="singleCultureTitle" style="color:var(--ua);"></span></h3>
+        <div class="controls">
+          <input type="text" id="varietySearchInput" placeholder="Пошук сорту або оригінатора..." style="min-width:250px;">
+          <select id="varietyOriginFilter">
+            <option value="all">Усі сорти (UA + Зарубіжні)</option>
+            <option value="ua">Лише вітчизняні (UA)</option>
+            <option value="foreign">Лише зарубіжні</option>
+          </select>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Назва сорту</th>
+                <th>Оригінатор</th>
+                <th>Селекція / Країна</th>
+                <th>Рік</th>
+                <th>Зони</th>
+                <th>Напрям / Ознаки</th>
+              </tr>
+            </thead>
+            <tbody id="singleCultureVarietiesBody"></tbody>
           </table>
         </div>
       </div>
@@ -817,7 +868,14 @@
   // Глобальний стан у пам'яті (без localStorage)
   let DATA = [];
   let CURRENT_YEAR = new Date().getFullYear();
+  let SELECTED_CULTURE = 'all';
+  let ACTIVE_TAB = 'overview';
+  let LOADED_FILE_NAME = '';
   const CHARTS = {};
+
+  const getActiveData = () => SELECTED_CULTURE === 'all'
+    ? DATA
+    : DATA.filter(d => d.culture === SELECTED_CULTURE);
 
   const COLORS = {
     ua: '#1D9E75',
@@ -988,49 +1046,83 @@
     }
 
     DATA = parsed;
+    LOADED_FILE_NAME = fileName;
+    SELECTED_CULTURE = 'all';
     const maxYear = Math.max(...DATA.map(d => d.year));
     CURRENT_YEAR = maxYear || new Date().getFullYear();
 
     $('welcomeSection').classList.add('hidden');
     $('btnToggleGuide').classList.remove('hidden');
     $('statusBar').style.display = 'flex';
-    $('statusText').innerHTML = `<strong>${esc(fileName)}</strong> — завантажено <strong>${DATA.length.toLocaleString('uk-UA')}</strong> сортів (актуальний рік CY: ${CURRENT_YEAR})`;
     $('appWorkspace').classList.remove('hidden');
 
     populateSelects();
+    updateStatusBar();
     activateTab('overview');
+  }
+
+  function updateStatusBar() {
+    const active = getActiveData();
+    if (SELECTED_CULTURE === 'all') {
+      $('statusText').innerHTML = `<strong>${esc(LOADED_FILE_NAME)}</strong> — усього <strong>${DATA.length.toLocaleString('uk-UA')}</strong> сортів (рік CY: ${CURRENT_YEAR})`;
+    } else {
+      $('statusText').innerHTML = `Культура: <strong>${esc(SELECTED_CULTURE)}</strong> — <strong>${active.length.toLocaleString('uk-UA')}</strong> із ${DATA.length.toLocaleString('uk-UA')} сортів (${pct(active.length, DATA.length)}%)`;
+    }
   }
 
   function populateSelects() {
     const cultures = [...new Set(DATA.map(d => d.culture))].sort((a, b) => a.localeCompare(b, 'uk'));
+    const globalOpts = `<option value="all">Усі культури (${DATA.length.toLocaleString('uk-UA')})</option>` +
+      cultures.map(c => {
+        const cnt = DATA.filter(d => d.culture === c).length;
+        return `<option value="${esc(c)}">${esc(c)} (${cnt})</option>`;
+      }).join('');
+    $('globalCultureFilter').innerHTML = globalOpts;
+    $('globalCultureFilter').value = SELECTED_CULTURE;
+
     const opts = `<option value="all">Усі культури</option>` + cultures.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
     ['origCultureFilter', 'yearsCultureFilter', 'traitsCultureFilter'].forEach(id => {
       $(id).innerHTML = opts;
     });
   }
 
+  function setGlobalCulture(cultureVal) {
+    SELECTED_CULTURE = cultureVal || 'all';
+    $('globalCultureFilter').value = SELECTED_CULTURE;
+    ['origCultureFilter', 'yearsCultureFilter', 'traitsCultureFilter'].forEach(id => {
+      if ($(id)) $(id).value = SELECTED_CULTURE;
+    });
+    updateStatusBar();
+    activateTab(ACTIVE_TAB);
+  }
+
   // M1: Загальний огляд
   function refreshOverview() {
     destroyAllCharts();
-    const total = DATA.length;
-    const culturesCount = new Set(DATA.map(d => d.culture)).size;
-    const uaCount = DATA.filter(d => !d.isForeign).length;
+    const activeData = getActiveData();
+    const total = activeData.length;
+    const culturesCount = new Set(activeData.map(d => d.culture)).size;
+    const uaCount = activeData.filter(d => !d.isForeign).length;
     const forCount = total - uaCount;
-    const cyCount = DATA.filter(d => d.year === CURRENT_YEAR).length;
-    const y5Count = DATA.filter(d => d.year > CURRENT_YEAR - 5).length;
-    const y10Count = DATA.filter(d => d.year > CURRENT_YEAR - 10).length;
+    const cyCount = activeData.filter(d => d.year === CURRENT_YEAR).length;
+    const y5Count = activeData.filter(d => d.year > CURRENT_YEAR - 5).length;
+    const y10Count = activeData.filter(d => d.year > CURRENT_YEAR - 10).length;
+
+    const scopeSub = SELECTED_CULTURE === 'all'
+      ? `Культур: ${culturesCount}`
+      : `Частка в реєстрі: ${pct(total, DATA.length)}%`;
 
     $('overviewMetrics').innerHTML = `
-      <div class="metric-card"><div class="metric-label">Усього сортів</div><div class="metric-value">${total.toLocaleString('uk-UA')}</div><div class="metric-sub">Культур: ${culturesCount}</div></div>
-      <div class="metric-card"><div class="metric-label">Вітчизняна селекція</div><div class="metric-value" style="color:var(--ua)">${uaCount.toLocaleString('uk-UA')}</div><div class="metric-sub">${pct(uaCount, total)}% від реєстру</div></div>
-      <div class="metric-card"><div class="metric-label">Зарубіжна селекція</div><div class="metric-value" style="color:var(--foreign)">${forCount.toLocaleString('uk-UA')}</div><div class="metric-sub">${pct(forCount, total)}% від реєстру</div></div>
+      <div class="metric-card"><div class="metric-label">${SELECTED_CULTURE === 'all' ? 'Усього сортів' : 'Сортів культури'}</div><div class="metric-value">${total.toLocaleString('uk-UA')}</div><div class="metric-sub">${scopeSub}</div></div>
+      <div class="metric-card"><div class="metric-label">Вітчизняна селекція</div><div class="metric-value" style="color:var(--ua)">${uaCount.toLocaleString('uk-UA')}</div><div class="metric-sub">${pct(uaCount, total)}% вибірки</div></div>
+      <div class="metric-card"><div class="metric-label">Зарубіжна селекція</div><div class="metric-value" style="color:var(--foreign)">${forCount.toLocaleString('uk-UA')}</div><div class="metric-sub">${pct(forCount, total)}% вибірки</div></div>
       <div class="metric-card"><div class="metric-label">Занесено у ${CURRENT_YEAR} (CY)</div><div class="metric-value">${cyCount.toLocaleString('uk-UA')}</div><div class="metric-sub">Останні 5 р.: ${y5Count}</div></div>
-      <div class="metric-card"><div class="metric-label">За останні 10 років</div><div class="metric-value" style="color:var(--accent)">${y10Count.toLocaleString('uk-UA')}</div><div class="metric-sub">${pct(y10Count, total)}% реєстру</div></div>
+      <div class="metric-card"><div class="metric-label">За останні 10 років</div><div class="metric-value" style="color:var(--accent)">${y10Count.toLocaleString('uk-UA')}</div><div class="metric-sub">${pct(y10Count, total)}% вибірки</div></div>
     `;
 
     const years = Array.from({length: 10}, (_, i) => CURRENT_YEAR - 9 + i);
-    const uaByYear = years.map(y => DATA.filter(d => d.year === y && !d.isForeign).length);
-    const forByYear = years.map(y => DATA.filter(d => d.year === y && d.isForeign).length);
+    const uaByYear = years.map(y => activeData.filter(d => d.year === y && !d.isForeign).length);
+    const forByYear = years.map(y => activeData.filter(d => d.year === y && d.isForeign).length);
 
     CHARTS.overviewYears = new Chart($('chartOverviewYears'), {
       type: 'bar',
@@ -1057,8 +1149,19 @@
     });
   }
 
-  // M2: Аналіз за культурою
+  // M2: Аналіз за культурою або детальний перелік сортів обраної культури
   function renderCultures() {
+    if (SELECTED_CULTURE !== 'all') {
+      $('allCulturesCard').classList.add('hidden');
+      $('singleCultureVarietiesCard').classList.remove('hidden');
+      $('singleCultureTitle').textContent = SELECTED_CULTURE;
+      renderSingleCultureVarieties();
+      return;
+    }
+
+    $('allCulturesCard').classList.remove('hidden');
+    $('singleCultureVarietiesCard').classList.add('hidden');
+
     const sortBy = $('cultureSort').value;
     const map = new Map();
 
@@ -1082,8 +1185,8 @@
     $('culturesTableBody').innerHTML = list.map(r => {
       const share = pct(r.total, totalAll);
       return `
-        <tr>
-          <td><strong>${esc(r.culture)}</strong></td>
+        <tr style="cursor:pointer;" title="Натисніть, щоб відкрити аналітику по культурі «${esc(r.culture)}»" onclick="window.__selectCultureFromRow('${esc(r.culture).replace(/'/g, "\\'")}')">
+          <td><strong style="color:var(--ua); text-decoration:underline dotted;">${esc(r.culture)}</strong></td>
           <td>${r.total}</td>
           <td>${r.ua} <span style="color:var(--text-muted)">(${pct(r.ua, r.total)}%)</span></td>
           <td>${r.foreign} <span style="color:var(--text-muted)">(${pct(r.foreign, r.total)}%)</span></td>
@@ -1099,11 +1202,51 @@
     }).join('');
   }
 
+  function renderSingleCultureVarieties() {
+    const q = ($('varietySearchInput')?.value || '').trim().toLowerCase();
+    const originF = $('varietyOriginFilter')?.value || 'all';
+    const items = getActiveData().filter(d => {
+      if (originF === 'ua' && d.isForeign) return false;
+      if (originF === 'foreign' && !d.isForeign) return false;
+      if (q && !(`${d.variety} ${d.originator} ${d.country}`.toLowerCase().includes(q))) return false;
+      return true;
+    }).sort((a, b) => b.year - a.year || a.variety.localeCompare(b.variety, 'uk'));
+
+    $('singleCultureVarietiesBody').innerHTML = items.map((d, idx) => {
+      const originBadge = d.isForeign
+        ? `<span class="badge badge-foreign">${esc(d.country)}</span>`
+        : `<span class="badge badge-state">Україна</span>`;
+      const extra = [
+        d.use,
+        d.maturity,
+        d.height ? `висота ${d.height} см` : '',
+        d.genPot ? `потенціал ${d.genPot}` : ''
+      ].filter(Boolean).join(' • ');
+      return `
+        <tr>
+          <td>${idx + 1}</td>
+          <td><strong>${esc(d.variety)}</strong></td>
+          <td>${esc(d.originator)}</td>
+          <td>${originBadge}</td>
+          <td>${d.year}</td>
+          <td>${esc(d.zoneRaw || '—')}</td>
+          <td>${esc(extra || '—')}</td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  window.__selectCultureFromRow = cultName => {
+    setGlobalCulture(cultName);
+    activateTab('overview');
+  };
+
   // M3: Аналіз іноземної селекції
   function renderSelection() {
     destroyAllCharts();
-    const foreignData = DATA.filter(d => d.isForeign);
-    const total = DATA.length;
+    const activeData = getActiveData();
+    const foreignData = activeData.filter(d => d.isForeign);
+    const total = activeData.length;
     const fTotal = foreignData.length;
     const fCy = foreignData.filter(d => d.year === CURRENT_YEAR).length;
     const fPrev = foreignData.filter(d => d.year === CURRENT_YEAR - 1).length;
@@ -1112,7 +1255,7 @@
     const growth = fPrev ? (((fCy - fPrev) / fPrev) * 100).toFixed(1) : '—';
 
     $('selectionMetrics').innerHTML = `
-      <div class="metric-card"><div class="metric-label">Зарубіжних сортів</div><div class="metric-value" style="color:var(--foreign)">${fTotal}</div><div class="metric-sub">${pct(fTotal, total)}% від реєстру</div></div>
+      <div class="metric-card"><div class="metric-label">Зарубіжних сортів</div><div class="metric-value" style="color:var(--foreign)">${fTotal}</div><div class="metric-sub">${pct(fTotal, total)}% від вибірки</div></div>
       <div class="metric-card"><div class="metric-label">У ${CURRENT_YEAR} році (CY)</div><div class="metric-value">${fCy}</div><div class="metric-sub">Приріст до попереднього: ${growth}%</div></div>
       <div class="metric-card"><div class="metric-label">За останні 5 років</div><div class="metric-value">${f5}</div><div class="metric-sub">${pct(f5, fTotal)}% іноземних</div></div>
       <div class="metric-card"><div class="metric-label">За останні 10 років</div><div class="metric-value">${f10}</div><div class="metric-sub">${pct(f10, fTotal)}% іноземних</div></div>
@@ -1150,7 +1293,7 @@
 
     const cultTotal = {};
     const cultFor = {};
-    DATA.forEach(d => {
+    activeData.forEach(d => {
       cultTotal[d.culture] = (cultTotal[d.culture] || 0) + 1;
       if (d.isForeign) cultFor[d.culture] = (cultFor[d.culture] || 0) + 1;
     });
@@ -1240,15 +1383,16 @@
   // M6: Зони та напрями використання
   function renderZones() {
     destroyAllCharts();
-    const z1 = DATA.filter(d => d.zonesCount === 1).length;
-    const z2 = DATA.filter(d => d.zonesCount === 2).length;
-    const z3 = DATA.filter(d => d.zonesCount >= 3).length;
-    const z0 = DATA.filter(d => d.zonesCount === 0).length;
+    const activeData = getActiveData();
+    const z1 = activeData.filter(d => d.zonesCount === 1).length;
+    const z2 = activeData.filter(d => d.zonesCount === 2).length;
+    const z3 = activeData.filter(d => d.zonesCount >= 3).length;
+    const z0 = activeData.filter(d => d.zonesCount === 0).length;
 
     $('zonesMetrics').innerHTML = `
-      <div class="metric-card"><div class="metric-label">1 зона (вузькоспеціалізовані)</div><div class="metric-value">${z1}</div><div class="metric-sub">${pct(z1, DATA.length)}%</div></div>
-      <div class="metric-card"><div class="metric-label">2 зони (пластичні)</div><div class="metric-value" style="color:var(--foreign)">${z2}</div><div class="metric-sub">${pct(z2, DATA.length)}%</div></div>
-      <div class="metric-card"><div class="metric-label">3+ зони (універсальні)</div><div class="metric-value" style="color:var(--ua)">${z3}</div><div class="metric-sub">${pct(z3, DATA.length)}%</div></div>
+      <div class="metric-card"><div class="metric-label">1 зона (вузькоспеціалізовані)</div><div class="metric-value">${z1}</div><div class="metric-sub">${pct(z1, activeData.length)}%</div></div>
+      <div class="metric-card"><div class="metric-label">2 зони (пластичні)</div><div class="metric-value" style="color:var(--foreign)">${z2}</div><div class="metric-sub">${pct(z2, activeData.length)}%</div></div>
+      <div class="metric-card"><div class="metric-label">3+ зони (універсальні)</div><div class="metric-value" style="color:var(--ua)">${z3}</div><div class="metric-sub">${pct(z3, activeData.length)}%</div></div>
       <div class="metric-card"><div class="metric-label">Не вказано / захищений ґрунт</div><div class="metric-value">${z0}</div></div>
     `;
 
@@ -1262,7 +1406,7 @@
     });
 
     const useMap = {};
-    DATA.forEach(d => {
+    activeData.forEach(d => {
       const u = d.use || 'Не вказано';
       useMap[u] = (useMap[u] || 0) + 1;
     });
@@ -1352,12 +1496,14 @@
       return;
     }
 
-    const total = DATA.length;
-    const ua = DATA.filter(d => !d.isForeign).length;
-    const summary = `Усього сортів у вибірці: ${total}. Вітчизняна селекція: ${ua} (${pct(ua, total)}%), зарубіжна: ${total - ua} (${pct(total - ua, total)}%). Актуальний рік: ${CURRENT_YEAR}.`;
+    const activeData = getActiveData();
+    const total = activeData.length;
+    const ua = activeData.filter(d => !d.isForeign).length;
+    const scopeLabel = SELECTED_CULTURE === 'all' ? 'усьому реєстру' : `культурі «${SELECTED_CULTURE}»`;
+    const summary = `Аналіз по ${scopeLabel}. Усього сортів у вибірці: ${total}. Вітчизняна селекція: ${ua} (${pct(ua, total)}%), зарубіжна: ${total - ua} (${pct(total - ua, total)}%). Актуальний рік: ${CURRENT_YEAR}.`;
     const prompt = customQuestion
       ? `${summary}\nЗапитання дослідника: ${customQuestion}`
-      : `${summary}\nСформуй структурований науковий висновок щодо стану та тенденцій селекції сортів рослин в Україні (3–4 абзаци).`;
+      : `${summary}\nСформуй структурований науковий висновок щодо стану та тенденцій селекції в Україні (3–4 абзаци).`;
 
     output.textContent = 'Формування аналітичного звіту...';
 
@@ -1386,6 +1532,7 @@
 
   // Перемикання вкладок
   function activateTab(tabName) {
+    ACTIVE_TAB = tabName;
     document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabName));
     document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === `tab-${tabName}`));
 
@@ -1396,6 +1543,24 @@
     else if (tabName === 'years') renderYears();
     else if (tabName === 'zones') renderZones();
     else if (tabName === 'traits') renderTraits();
+  }
+
+  // Друк поточного аналітичного модуля / звіту по культурі
+  function printReport() {
+    const tabLabels = {
+      overview: 'Загальний огляд',
+      cultures: SELECTED_CULTURE === 'all' ? 'Розподіл за культурами' : 'Перелік сортів культури',
+      selection: 'Аналіз вітчизняної та зарубіжної селекції',
+      originators: 'Рейтинг оригінаторів',
+      years: 'Динаміка реєстрації за роками',
+      zones: 'Зональний розподіл та напрями використання',
+      traits: 'Господарсько цінні ознаки',
+      ai: 'Аналітичний науковий висновок'
+    };
+    const cultText = SELECTED_CULTURE === 'all' ? 'Усі культури реєстру' : `Культура: ${SELECTED_CULTURE}`;
+    const todayStr = new Date().toLocaleDateString('uk-UA');
+    $('printMeta').textContent = `${cultText} | Розділ: ${tabLabels[ACTIVE_TAB] || ''} | Файл: ${LOADED_FILE_NAME} | Дата друку: ${todayStr}`;
+    setTimeout(() => window.print(), 100);
   }
 
   // Читання файлу
@@ -1460,6 +1625,7 @@
 
   $('btnReset').addEventListener('click', () => {
     DATA = [];
+    SELECTED_CULTURE = 'all';
     destroyAllCharts();
     $('fileInput').value = '';
     $('statusBar').style.display = 'none';
@@ -1469,11 +1635,16 @@
     showError('');
   });
 
+  $('globalCultureFilter').addEventListener('change', e => setGlobalCulture(e.target.value));
+  $('btnPrintReport').addEventListener('click', printReport);
+
   document.querySelectorAll('.tab-btn').forEach(btn => {
     btn.addEventListener('click', () => activateTab(btn.dataset.tab));
   });
 
   $('cultureSort').addEventListener('change', renderCultures);
+  $('varietySearchInput').addEventListener('input', renderSingleCultureVarieties);
+  $('varietyOriginFilter').addEventListener('change', renderSingleCultureVarieties);
   $('origTypeFilter').addEventListener('change', renderOriginators);
   $('origCultureFilter').addEventListener('change', renderOriginators);
   $('yearsCultureFilter').addEventListener('change', renderYears);
