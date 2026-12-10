@@ -1,37 +1,33 @@
-// Словник заголовків (розширений під офіційну структуру УІЕСР / sops.gov.ua)
-  const HEADER_MAP = {
-    culture: ['культура', 'культури', 'ботанічний таксон', 'таксон', 'рід', 'crop', 'plant', 'вид'],
-    variety: ['назва сорту', 'сорт', 'variety', 'name', 'найменування сорту'],
-    originator: ['оригінатор', 'володілець', 'патентовласник', 'заявник', 'originator', 'breeder'],
-    year: ['рік занесення', 'рік реєстрації', 'рік державної реєстрації', 'дата реєстрації', 'дата державної реєстрації', 'дата занесення', 'year', 'рік'],
-    zone: ['зона вирощування', 'зона поширення', 'зони', 'регіон', 'zone', 'зона'],
-    use: ['напрям використання', 'призначення', 'використання', 'use', 'purpose'],
-    height: ['висота', 'висота рослин', 'height', 'стебло'],
-    maturity: ['скоростиглість', 'дозрівання', 'стиглість', 'maturity', 'вегетаційний'],
-    genPot: ['потенціал врожайності', 'урожайність', 'врожайність', 'yield', 'генетичний потенціал'],
-    country: ['країна', 'держава', 'country', 'походження', 'іноземний']
-  };
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>АС ДРС — Статистичний аналіз сортів рослин Державного реєстру України</title>
 
-  // Словникові маркери класифікації оригінаторів
-  const UA_STATE_MARKERS = ['інст', 'академі', 'університ', 'нпц', 'дсдс', 'селекційн', 'станці', 'центр', 'держ', 'нац', 'наук'];
-  const UA_COMM_MARKERS = ['тов', 'пп', 'фоп', 'пат', 'ат', 'агро', 'сід', 'сорт', 'насін', 'ltd', 'inc', 'gmbh'];
+  <!-- SheetJS (XLSX/XLS/CSV) -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+  <!-- Chart.js v4.4+ -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <!-- Tabler Icons -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.14.0/dist/tabler-icons.min.css">
 
-  // Витяг року зі значення (4-значний рік, текстова дата або серійна дата Excel)
-  function extractYear(val) {
-    if (val === null || val === undefined || val === '') return NaN;
-    if (val instanceof Date && !isNaN(val)) return val.getFullYear();
-    const str = String(val).trim();
-    const match4 = str.match(/\b(19\d{2}|20\d{2})\b/);
-    if (match4) return parseInt(match4[1], 10);
-    const num = Number(str.replace(',', '.'));
-    if (!isNaN(num) && num >= 1950 && num <= 2050) return Math.round(num);
-    // Серійний номер дати Excel (наприклад, 44927 -> 2023)
-    if (!isNaN(num) && num > 25000 && num < 75000) {
-      const d = new Date(Math.round((num - 25569) * 86400 * 1000));
-      if (!isNaN(d)) return d.getUTCFullYear();
+  <style>
+    :root {
+      --ua: #1D9E75;
+      --ua-hover: #178260;
+      --foreign: #378ADD;
+      --accent: #BA7517;
+      --danger: #D94848;
+      --bg: #F6F8FA;
+      --surface: #FFFFFF;
+      --surface-alt: #F0F3F6;
+      --text: #1F2937;
+      --text-muted: #6B7280;
+      --border: #E5E7EB;
+      --radius: 10px;
+      --shadow: 0 1px 3px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.04);
     }
-    return NaN;
-  }
 
     @media (prefers-color-scheme: dark) {
       :root {
@@ -541,7 +537,7 @@
           <span class="step-num">2</span>
           <div class="step-content">
             <strong>Підвантажте файл реєстру у систему</strong>
-            <p>Перетягніть скачаний файл у поле праворуч або натисніть кнопку <em>«Обрати файл»</em> для його миттєвого зчитування.</p>
+            <p>Перетягніть скачаний файл у поле праворуч або натисніть кнопку <em>«Обрати файл реєстру»</em> для його миттєвого зчитування.</p>
           </div>
         </li>
         <li class="guide-step">
@@ -830,18 +826,18 @@
     palette: ['#1D9E75', '#378ADD', '#BA7517', '#8B5CF6', '#EC4899', '#14B8A6', '#F59E0B', '#64748B']
   };
 
-  // Словник заголовків
+  // Словник заголовків (розширений під офіційну структуру УІЕСР / sops.gov.ua)
   const HEADER_MAP = {
-    culture: ['культура', 'crop', 'plant', 'вид'],
-    variety: ['назва сорту', 'сорт', 'variety', 'name'],
-    originator: ['оригінатор', 'originator', 'breeder', 'заявник'],
-    year: ['рік занесення', 'рік реєстрації', 'year', 'рік'],
-    zone: ['зона вирощування', 'зони', 'zone', 'зона'],
-    use: ['напрям використання', 'призначення', 'use', 'purpose'],
+    culture: ['культура', 'культури', 'ботанічний таксон', 'таксон', 'рід', 'crop', 'plant', 'вид'],
+    variety: ['назва сорту', 'сорт', 'variety', 'name', 'найменування сорту'],
+    originator: ['оригінатор', 'володілець', 'патентовласник', 'заявник', 'originator', 'breeder'],
+    year: ['рік занесення', 'рік реєстрації', 'рік державної реєстрації', 'дата реєстрації', 'дата державної реєстрації', 'дата занесення', 'year', 'рік'],
+    zone: ['зона вирощування', 'зона поширення', 'зони', 'регіон', 'zone', 'зона'],
+    use: ['напрям використання', 'призначення', 'використання', 'use', 'purpose'],
     height: ['висота', 'висота рослин', 'height', 'стебло'],
-    maturity: ['скоростиглість', 'дозрівання', 'maturity', 'вегетаційний'],
-    genPot: ['потенціал врожайності', 'урожайність', 'yield', 'генетичний потенціал'],
-    country: ['країна', 'country', 'походження', 'іноземний']
+    maturity: ['скоростиглість', 'дозрівання', 'стиглість', 'maturity', 'вегетаційний'],
+    genPot: ['потенціал врожайності', 'урожайність', 'врожайність', 'yield', 'генетичний потенціал'],
+    country: ['країна', 'держава', 'country', 'походження', 'іноземний']
   };
 
   // Словникові маркери класифікації оригінаторів
@@ -869,6 +865,22 @@
 
   function destroyAllCharts() {
     Object.keys(CHARTS).forEach(destroyChart);
+  }
+
+  // Витяг року зі значення (4-значний рік, текстова дата або серійна дата Excel)
+  function extractYear(val) {
+    if (val === null || val === undefined || val === '') return NaN;
+    if (val instanceof Date && !isNaN(val)) return val.getFullYear();
+    const str = String(val).trim();
+    const match4 = str.match(/\b(19\d{2}|20\d{2})\b/);
+    if (match4) return parseInt(match4[1], 10);
+    const num = Number(str.replace(',', '.'));
+    if (!isNaN(num) && num >= 1950 && num <= 2050) return Math.round(num);
+    if (!isNaN(num) && num > 25000 && num < 75000) {
+      const d = new Date(Math.round((num - 25569) * 86400 * 1000));
+      if (!isNaN(d)) return d.getUTCFullYear();
+    }
+    return NaN;
   }
 
   // Класифікатор типу оригінатора
