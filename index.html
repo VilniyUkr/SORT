@@ -641,6 +641,24 @@
     </nav>
 
     <!-- M1: ОГЛЯД -->
+    <section id="tab-overview" class="tab-panel active">
+      <div id="overviewMetrics" class="metrics-grid"></div>
+      <div class="charts-grid">
+        <div class="card">
+          <h3><i class="ti ti-chart-bar"></i> Динаміка реєстрації за останні 10 років (UA / Зарубіжні)</h3>
+          <div class="chart-wrap">
+            <canvas id="chartOverviewYears" role="img" aria-label="Стовпчаста діаграма динаміки реєстрації за 10 років"></canvas>
+          </div>
+        </div>
+        <div class="card">
+          <h3><i class="ti ti-chart-pie"></i> Співвідношення вітчизняної та зарубіжної селекції</h3>
+          <div class="chart-wrap">
+            <canvas id="chartOverviewOrigin" role="img" aria-label="Кругова діаграма співвідношення селекції"></canvas>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- M2: КУЛЬТУРИ / ПЕРЕЛІК СОРТІВ ОБРАНОЇ КУЛЬТУРИ -->
     <section id="tab-cultures" class="tab-panel">
       <div id="allCulturesCard" class="card">
